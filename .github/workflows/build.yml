@@ -53,3 +53,48 @@ jobs:
             src-tauri/target/release/puredesk.exe
             src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: ignore
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Type check + build frontend
+        run: npm run build
+
+      - name: Rust unit tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build release binary
+        working-directory: src-tauri
+        run: cargo build --release --features custom-protocol
+
+      - name: Build .app + DMG (unsigned)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ""
+        working-directory: src-tauri
+        run: |
+          npx tauri build --config '{"bundle":{"targets":["app","dmg"]}}' || echo "bundle skipped"
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: puredesk-macos
+          path: |
+            src-tauri/target/release/bundle/macos/PureDesk.app
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: ignore
