@@ -142,6 +142,37 @@
 .island-pill.island-warn .island-activity {
   background: rgba(255,95,95,.2); border-color: rgba(255,95,95,.45);
 }
+.island-grip {
+  margin-left: 2px; display: inline-flex; padding: 3px;
+  border: none; background: transparent; color: var(--txt-dim);
+  cursor: grab; opacity: .45; border-radius: 6px;
+}
+.island-grip:hover { opacity: 1; color: var(--accent); background: var(--bg-hover); }
+.island-grip:active { cursor: grabbing; }
+.island-grip svg { width: 11px; height: 11px; }
+/* 面板双页（滚轮翻页）+ 页脚（页码点 + 钉住按钮） */
+.island-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.island-page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.island-page.active { display: flex; }
+.island-page-head { font-size: 11px; color: var(--txt-dim); margin-bottom: 4px; flex: none; }
+.island-cats { flex: 1; min-height: 0; }
+.island-panel-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  margin-top: 6px; padding: 0 4px;
+}
+.island-dots { display: inline-flex; gap: 5px; }
+.island-dots i {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--txt-faint); opacity: .5; transition: all .15s;
+}
+.island-dots i.on { background: var(--accent); opacity: 1; transform: scale(1.15); }
+.island-pin {
+  width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--bg-soft);
+  color: var(--txt-dim); cursor: pointer;
+}
+.island-pin:hover { border-color: var(--accent); color: #fff; }
+.island-pin.on { border-color: var(--accent-2); color: var(--accent-2); background: rgba(56,208,236,.12); }
 /* 展开面板：向下延伸的玻璃卡（分类明细 + 待整理 + 快捷操作） */
 .island-panel {
   margin-top: 6px; width: 320px; height: 288px;
@@ -156,7 +187,7 @@
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: none; }
 }
-.island-cats { flex: none; max-height: 122px; overflow-y: auto; }
+.island-cats { overflow-y: auto; }
 .island-cat {
   width: 100%; padding: 6px 9px; display: flex; align-items: center; gap: 8px;
   border: none; border-radius: 8px; background: transparent;

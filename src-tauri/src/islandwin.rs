@@ -40,6 +40,102 @@ fn monitor_logical_width(app: &AppHandle) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// 全屏候选判定（纯函数，便于单测）：无标题栏 + 非工具窗口 + 覆盖主屏。
+/// 有标题栏的普通窗口与工具窗口（含本应用的岛/盒/主面板）都不算。
+pub fn classify_fullscreen(style: i32, exstyle: i32, covers: bool) -> bool {
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
+    style & WS_CAPTION == 0 && exstyle & WS_EX_TOOLWINDOW == 0 && covers
+}
+
+/// 矩形覆盖判定（纯函数）：窗口矩形 [l,t]-[r,b] 是否包含主屏 [sl,st]-[sr,sb]（tol 容差）
+pub fn covers_primary(l: i32, t: i32, r: i32, b: i32, sl: i32, st: i32, sr: i32, sb: i32, tol: i32) -> bool {
+    l <= sl + tol && t <= st + tol && r >= sr - tol && b >= sb - tol
+}
+
+/// 是否有前台全屏应用盖住主屏（游戏/视频/演示）。
+/// 遍历顶层窗口：可见 + 无标题栏 + 非工具窗口 + 覆盖主屏 → 需要避让。
+#[cfg(windows)]
+fn fullscreen_covers_primary(app: &AppHandle) -> bool {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowLongPtrW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, IsWindowVisible,
+    };
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
+
+    let Ok(Some(m)) = app.primary_monitor() else {
+        return false;
+    };
+    // 物理像素比较（position/size 均为物理值）
+    let sl = m.position().x;
+    let st = m.position().y;
+    let sr = sl + m.size().width as i32;
+    let sb = st + m.size().height as i32;
+    const TOL: i32 = 4;
+
+    struct Scan { sl: i32, st: i32, sr: i32, sb: i32, found: bool }
+
+    unsafe extern "system" fn cb(hwnd: *mut std::ffi::c_void, lparam: isize) -> i32 {
+        let s = &mut *(lparam as *mut Scan);
+        if IsWindowVisible(hwnd) == 0 {
+            return 1;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as i32;
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as i32;
+        if style & WS_CAPTION != 0 || ex & WS_EX_TOOLWINDOW != 0 {
+            return 1; // 普通窗口 / 工具窗口（含本应用窗口）都不是全屏候选
+        }
+        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        if GetWindowRect(hwnd, &mut r) == 0 {
+            return 1;
+        }
+        if classify_fullscreen(style, ex, covers_primary(r.left, r.top, r.right, r.bottom, s.sl, s.st, s.sr, s.sb, TOL)) {
+            s.found = true;
+        }
+        1
+    }
+
+    let mut s = Scan { sl, st, sr, sb, found: false };
+    unsafe {
+        let _ = EnumWindows(Some(cb), &mut s as *mut Scan as isize);
+    }
+    s.found
+}
+
+#[cfg(not(windows))]
+fn fullscreen_covers_primary(_app: &AppHandle) -> bool {
+    false
+}
+
+/// 全屏避让线程：前台有全屏应用时把岛让位隐藏，退出全屏后自动恢复。
+/// 借鉴岛仔"岛会收成贴边细线让位"的体验（保守版：直接隐藏，不盖画面）。
+pub fn spawn_avoider(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        // 应用退出（state 释放）后结束线程（与 geom_flusher 同一防闪退模式）
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        let enabled = state.config_read().island.enabled;
+        drop(state);
+        let covering = fullscreen_covers_primary(&app);
+        let Some(w) = app.get_webview_window(LABEL) else {
+            continue;
+        };
+        let should_show = enabled && !covering;
+        if w.is_visible().unwrap_or(false) == should_show {
+            continue;
+        }
+        let _ = if should_show {
+            w.show()
+        } else {
+            w.hide()
+        };
+        crate::logging::log_line(&format!("island avoider: {}", if should_show { "restored after fullscreen" } else { "hidden behind fullscreen" }));
+    });
+}
+
 fn island_cfg(state: &AppState) -> crate::config::IslandCfg {
     state.config_read().island.clone()
 }
@@ -207,5 +303,35 @@ mod tests {
         // 极窄屏幕（宽度恰够展开）：clamp 后仍在屏内
         let exp_x2 = clamp_x(anchor_x(-10.0, ISLAND_W, ISLAND_W_EXP), ISLAND_W_EXP, 400.0);
         assert!(exp_x2 >= EDGE_GAP && exp_x2 + ISLAND_W_EXP <= 400.0);
+    }
+
+    const WS_CAPTION_T: i32 = 0x00C0_0000;
+    const WS_EX_TOOL_T: i32 = 0x0000_0080;
+
+    #[test]
+    fn test_classify_fullscreen_rules() {
+        // 无标题栏 + 非工具窗口 + 覆盖主屏 → 全屏候选
+        assert!(classify_fullscreen(0, 0, true));
+        // 有标题栏的普通窗口 → 不是
+        assert!(!classify_fullscreen(WS_CAPTION_T, 0, true));
+        // 工具窗口（本应用的岛/盒/主面板都是）→ 不是
+        assert!(!classify_fullscreen(0, WS_EX_TOOL_T, true));
+        // 不覆盖主屏 → 不是
+        assert!(!classify_fullscreen(0, 0, false));
+    }
+
+    #[test]
+    fn test_covers_primary_rules() {
+        let tol = 4;
+        // 完全覆盖
+        assert!(covers_primary(0, 0, 1920, 1080, 0, 0, 1920, 1080, tol));
+        // 容差内覆盖（任务栏差几像素）
+        assert!(covers_primary(0, 0, 1920, 1076, 0, 0, 1920, 1080, tol));
+        // 没铺满右边 → 不覆盖
+        assert!(!covers_primary(0, 0, 960, 1080, 0, 0, 1920, 1080, tol));
+        // 窗口在主屏之外的另一屏 → 不覆盖
+        assert!(!covers_primary(1920, 0, 3840, 1080, 0, 0, 1920, 1080, tol));
+        // 主屏在第二屏位置
+        assert!(covers_primary(0, 0, 3840, 2160, 1920, 0, 3840, 1080, tol));
     }
 }

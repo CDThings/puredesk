@@ -174,6 +174,8 @@ pub fn run() {
                 logging::log_line(&format!("setup: island sync failed (recoverable): {e}"));
             }
             logging::log_line("setup: island ok");
+            // 岛的全屏避让线程：前台全屏应用盖住屏幕时让位隐藏，退出后自动恢复
+            islandwin::spawn_avoider(handle.clone());
             refresh_storage_visibility(&handle);
             // 透明盒子的 Chrome 子窗口出现较晚，延后重新注入拖放目标
             #[cfg(windows)]
@@ -406,6 +408,19 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
     match event {
         WindowEvent::Moved(pos) => {
+            if is_island {
+                // 收纳岛被拖到新位置（前端 startDragging）→ 持久化 x/y（逻辑像素），重启沿用
+                let scale = window.scale_factor().unwrap_or(1.0);
+                let app = window.app_handle();
+                let state = app.state::<AppState>();
+                {
+                    let mut cfg = state.config_write();
+                    cfg.island.x = pos.x as f64 / scale;
+                    cfg.island.y = pos.y as f64 / scale;
+                }
+                state.geom_dirty.store(true, Ordering::Relaxed);
+                return;
+            }
             if !is_box {
                 return;
             }
