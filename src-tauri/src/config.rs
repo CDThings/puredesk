@@ -6,7 +6,13 @@ use std::path::PathBuf;
 
 pub const APP_ID: &str = "com.puredesk.app";
 /// 桌面上的收纳根目录名（未自定义存储位置时使用）
-pub const DEFAULT_STORAGE_DIR_NAME: &str = "桌面整理";
+pub const DEFAULT_STORAGE_DIR_NAME: &str = "纯净桌面";
+/// 兜底收纳盒（inbox）的默认子目录名
+pub const DEFAULT_INBOX_FOLDER: &str = "收纳月台";
+/// 改名前的收纳根目录名（一次性迁移用）
+pub const LEGACY_STORAGE_DIR_NAME: &str = "桌面整理";
+/// 改名前的兜底盒目录名（一次性迁移用）
+pub const LEGACY_INBOX_FOLDER: &str = "收纳盒";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -136,7 +142,7 @@ impl Default for BoxCfg {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
-    /// 收纳存储根目录；None 表示 桌面\桌面整理
+    /// 收纳存储根目录；None 表示 桌面\纯净桌面
     pub storage_root: Option<String>,
     pub auto_organize: bool,
     pub organize_public_desktop: bool,
@@ -152,6 +158,9 @@ pub struct Config {
     /// 收纳盒图标基准大小（px）；None=默认 30。前端据此设置 CSS 变量 --icon
     #[serde(default)]
     pub icon_size: Option<u32>,
+    /// 收纳目录改名迁移完成标记（桌面整理→纯净桌面、收纳盒→收纳月台，v0.4 一次性）
+    #[serde(default)]
+    pub migrated_storage_rename: bool,
     /// 月台（屏幕顶部的常驻状态胶囊）；默认启用
     #[serde(default)]
     pub deck: DeckCfg,
@@ -184,6 +193,9 @@ impl Default for Config {
             // 默认保持收纳区可见：关软件后桌面快捷方式仍可直接使用（退出时后端兜底恢复可见）
             hide_storage_folder: false,
             migrated_single_box: true,
+            // 收纳目录改名迁移（桌面整理→纯净桌面、收纳盒→收纳月台）：
+            // 默认 false，load() 后老配置/新配置均为 false → 启动时执行一次迁移并置 true
+            migrated_storage_rename: false,
             icon_size: None,
             deck: DeckCfg::default(),
             // 单盒模型：只显示一个兜底「收纳盒」，预设规则保留但默认停用。
@@ -195,7 +207,7 @@ impl Default for Config {
                     c.enabled = false;
                     c.show_box = false;
                 }
-                let mut inbox = Category::new_custom("inbox", "收纳盒", "收纳盒", "#5b8cff");
+                let mut inbox = Category::new_custom("inbox", DEFAULT_INBOX_FOLDER, DEFAULT_INBOX_FOLDER, "#5b8cff");
                 inbox.is_other = true;
                 inbox.built_in = true; // 兜底盒视为内置，不可删（可停用/隐藏）
                 cats.insert(0, inbox);

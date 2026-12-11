@@ -28,9 +28,25 @@ pub async fn scan_desktop(app: AppHandle) -> Result<ScanPayload, String> {
 /// SmartScreen 点“仍要运行”启动的进程会继承低完整性令牌（0x1000），
 /// 导致无法写入桌面/AppData —— 需要引导用户解决。
 #[tauri::command]
-pub async fn get_runtime_info() -> Result<serde_json::Value, String> {
+pub async fn get_runtime_info(app: AppHandle) -> Result<serde_json::Value, String> {
     #[cfg(windows)]
     {
+        use tauri::Manager;
+        // WebView 数据目录是否已降级（LOCALAPPDATA 禁写时落到 exe 目录/%TEMP%）：
+        // 降级目录会随删除软件而丢失窗口几何等状态，前端据此给出补充提示
+        let webview_dir = crate::resolve_webview_data_dir(&app);
+        let primary = app
+            .path()
+            .app_local_data_dir()
+            .map(|d| d.join("EBWebView"))
+            .unwrap_or_default();
+        let dir_primary = webview_dir == primary;
+        if !dir_primary {
+            crate::logging::log_line(&format!(
+                "runtime self-check: webview data dir downgraded to {}",
+                webview_dir.display()
+            ));
+        }
         use windows_sys::Win32::{
             Foundation::{CloseHandle, HANDLE},
             Security::{
@@ -98,10 +114,11 @@ pub async fn get_runtime_info() -> Result<serde_json::Value, String> {
             "lowIntegrity": integrity < 0x2000,
             "desktopDir": ddir.to_string_lossy(),
             "desktopRedirected": redirected,
+            "webviewDirPrimary": dir_primary,
         }))
     }
     #[cfg(not(windows))]
-    Ok(serde_json::json!({ "integrity": "n/a", "lowIntegrity": false, "desktopDir": "", "desktopRedirected": false }))
+    Ok(serde_json::json!({ "integrity": "n/a", "lowIntegrity": false, "desktopDir": "", "desktopRedirected": false, "webviewDirPrimary": true }))
 }
 
 /// 调试用：前端把拖拽事件写入日志，用于诊断系统级拖放是否到达
@@ -218,7 +235,15 @@ pub async fn reveal_path(path: String) -> Result<(), String> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = path;
     }

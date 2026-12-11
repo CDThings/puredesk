@@ -105,9 +105,55 @@ pub fn set_hidden(path: &std::path::Path, hidden: bool) -> bool {
       SetFileAttributesW(wide.as_ptr(), new_attrs) != 0
     }
   }
-  #[cfg(not(windows))]
+  #[cfg(target_os = "macos")]
+  {
+    // macOS 的「隐藏文件」= chflags 的 hidden 标志位（Finder 隐藏文件机制）
+    let flag = if hidden { "hidden" } else { "nouchg" };
+    std::process::Command::new("chflags")
+      .arg(flag)
+      .arg(path)
+      .status()
+      .map(|s| s.success())
+      .unwrap_or(false)
+  }
+  #[cfg(not(any(windows, target_os = "macos")))]
   {
     let _ = (path, hidden);
     false
   }
+}
+
+/// 僵尸 WebView2 自愈：清理上一次被强杀/崩溃遗留的 puredesk 孤儿 msedgewebview2 进程。
+/// 僵尸进程会锁住 EBWebView 数据目录，导致新建 WebView 报 0x800700AA「资源在使用中」
+/// （主面板 12 次重试全败的根因）。按命令行含 "puredesk"（不区分大小写）识别，
+/// 绝不误伤其他应用的 WebView2 子进程。返回被清理的进程数（0 = 无需清理）。
+#[cfg(windows)]
+pub fn kill_stale_webview2() -> Option<usize> {
+    // 快速探测：系统里根本没有 msedgewebview2 时，省掉较慢的 CIM 查询
+    let probe = std::process::Command::new("tasklist")
+        .args(["/FI", "IMAGENAME eq msedgewebview2.exe", "/NH"])
+        .output()
+        .ok()?;
+    let probe_text = String::from_utf8_lossy(&probe.stdout);
+    if !probe_text.to_ascii_lowercase().contains("msedgewebview2") {
+        return Some(0);
+    }
+    // 按命令行特征找出属于 puredesk 的 webview 子进程并结束
+    let out = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile", "-NonInteractive", "-Command",
+            "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -like '*puredesk*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Output $_.ProcessId }",
+        ])
+        .output()
+        .ok()?;
+    let n = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|l| !l.trim().is_empty() && l.trim().chars().all(|c| c.is_ascii_digit()))
+        .count();
+    Some(n)
+}
+
+#[cfg(not(windows))]
+pub fn kill_stale_webview2() -> Option<usize> {
+    None
 }

@@ -87,6 +87,13 @@ export function initMain(): void {
       const banner = document.getElementById("warn-banner");
       if (banner && info.lowIntegrity) {
         banner.hidden = false;
+        if (!info.webviewDirPrimary) {
+          // 数据目录已降级（禁写 LOCALAPPDATA 时落到 exe 目录 / %TEMP%）：补一条提示
+          const extra = document.createElement("span");
+          extra.className = "warn-sub";
+          extra.textContent = "注意：运行数据目录已降级到临时位置，重装/删除软件后窗口位置等状态将丢失。";
+          banner.querySelector(".warn-text")!.appendChild(extra);
+        }
         document.querySelector(".app")!.classList.add("low-il");
       }
       // 桌面被 OneDrive/网盘重定向：整理与同步共存易冲突，提前警告
@@ -508,7 +515,7 @@ function renderSettings(): void {
     <h2>通用</h2>
     <div class="form-row">
       <label>收纳存储位置</label>
-      <input class="in wide" id="set-storage" value="${esc(config.storageRoot ?? "")}" placeholder="默认：桌面\\桌面整理（可改为任意绝对路径）" spellcheck="false">
+      <input class="in wide" id="set-storage" value="${esc(config.storageRoot ?? "")}" placeholder="默认：桌面\\纯净桌面（可改为任意绝对路径）" spellcheck="false">
     </div>
     <div class="form-toggles">
       <label class="switch"><input type="checkbox" id="set-auto" ${config.autoOrganize ? "checked" : ""}><i></i><span>自动整理新文件</span></label>

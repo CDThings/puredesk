@@ -475,14 +475,19 @@ pub fn migrate_single_box_files(cfg: &mut Config) -> usize {
     }
     // 2) 确保「收纳盒」存在（兜底：收编一切未匹配项，含文件夹）
     if !cfg.categories.iter().any(|c| c.id == "inbox") {
-        let mut inbox = crate::config::Category::new_custom("inbox", "收纳盒", "收纳盒", "#5b8cff");
+        let mut inbox = crate::config::Category::new_custom(
+            "inbox",
+            crate::config::DEFAULT_INBOX_FOLDER,
+            crate::config::DEFAULT_INBOX_FOLDER,
+            "#5b8cff",
+        );
         inbox.is_other = true;
         cfg.categories.insert(0, inbox);
     }
 
     // 3) 旧分类文件夹的内容合并进收纳盒
     let storage = scan::resolve_storage_root(cfg);
-    let inbox_dir = storage.join("收纳盒");
+    let inbox_dir = storage.join(crate::config::DEFAULT_INBOX_FOLDER);
     if std::fs::create_dir_all(&inbox_dir).is_err() {
         return moved;
     }
@@ -512,10 +517,96 @@ pub fn migrate_single_box_files(cfg: &mut Config) -> usize {
     }
     if moved > 0 {
         crate::logging::log_line(&format!(
-            "single-box migration: merged {moved} items into 收纳盒"
+            "single-box migration: merged {moved} items into the inbox box"
         ));
     }
     moved
+}
+
+/// 收纳目录改名迁移（v0.4 一次性，migrated_storage_rename=false 时执行）：
+/// - 存储根：`桌面\桌面整理` → `桌面\纯净桌面`（用户自定义 storageRoot 时根目录不动）
+/// - 兜底盒：`收纳盒` → `收纳月台`（inbox 的 name/folder 随之改名）
+/// 保守策略：整体 rename 优先；目标已存在则逐项并入（unique_destination 防覆盖），
+/// 失败保留原目录，绝不丢文件。核心逻辑接受显式桌面目录以便测试（同 organize_dir 模式）。
+pub fn migrate_storage_rename(cfg: &mut Config) {
+    migrate_storage_rename_in(cfg, &scan::desktop_dir());
+}
+
+pub fn migrate_storage_rename_in(cfg: &mut Config, desktop: &Path) {
+    if cfg.migrated_storage_rename {
+        return;
+    }
+    cfg.migrated_storage_rename = true; // 只跑一次，失败也放行（不阻塞启动）
+    let legacy_root = desktop.join(crate::config::LEGACY_STORAGE_DIR_NAME);
+    let new_root = desktop.join(crate::config::DEFAULT_STORAGE_DIR_NAME);
+    if legacy_root.is_dir() {
+        if new_root.exists() {
+            // 目标已存在（用户手工建过？）：老目录内容逐项并入，保留老目录
+            merge_dir_contents(&legacy_root, &new_root);
+            let _ = std::fs::remove_dir(&legacy_root); // 清空了才删，失败保留
+        } else if std::fs::rename(&legacy_root, &new_root).is_ok() {
+            crate::logging::log_line(&format!(
+                "storage rename migration: {} -> {}",
+                legacy_root.display(),
+                new_root.display()
+            ));
+        }
+    }
+    // 兜底盒目录改名：自定义存储路径改自定义根下的目录；默认路径改新根下的目录
+    let storage = match &cfg.storage_root {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => new_root,
+    };
+    rename_inbox_folder(cfg, &storage);
+}
+
+/// 把 src 目录内容逐项并入 dst（文件移动、目录复制；同名用 unique_destination 防覆盖）
+fn merge_dir_contents(src: &Path, dst: &Path) {
+    let Ok(entries) = std::fs::read_dir(src).map(|r| r.flatten().collect::<Vec<_>>()) else {
+        return;
+    };
+    for entry in entries {
+        let from = entry.path();
+        if dst_inside_src(&from, &dst) {
+            continue;
+        }
+        let to = dst.join(entry.file_name());
+        let dst_path = if to.exists() {
+            unique_destination(dst, &entry.file_name().to_string_lossy())
+        } else {
+            to
+        };
+        if from.is_dir() {
+            let _ = copy_dir_recursive(&from, &dst_path, 0);
+        } else if std::fs::copy(&from, &dst_path).is_ok() {
+            let _ = std::fs::remove_file(&from);
+        }
+    }
+}
+
+/// 把 inbox 分类的 name/folder 从旧「收纳盒」对齐为新「收纳月台」，目录存在则同步改名
+fn rename_inbox_folder(cfg: &mut Config, storage: &Path) {
+    for c in cfg.categories.iter_mut().filter(|c| c.id == "inbox") {
+        if c.folder == crate::config::LEGACY_INBOX_FOLDER {
+            c.name = crate::config::DEFAULT_INBOX_FOLDER.to_string();
+            c.folder = crate::config::DEFAULT_INBOX_FOLDER.to_string();
+        }
+    }
+    let legacy_dir = storage.join(crate::config::LEGACY_INBOX_FOLDER);
+    if !legacy_dir.is_dir() {
+        return;
+    }
+    let new_dir = storage.join(crate::config::DEFAULT_INBOX_FOLDER);
+    if new_dir.exists() {
+        merge_dir_contents(&legacy_dir, &new_dir);
+        let _ = std::fs::remove_dir(&legacy_dir); // 清空了才删，失败保留
+    } else if std::fs::rename(&legacy_dir, &new_dir).is_ok() {
+        crate::logging::log_line(&format!(
+            "storage rename migration: inbox folder {} -> {}",
+            legacy_dir.display(),
+            new_dir.display()
+        ));
+    }
 }
 
 /// 目录树内是否含有任何文件（迭代实现防栈溢出，不跟随 reparse point）
@@ -791,6 +882,74 @@ mod tests {
             categories: default_categories(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn test_storage_rename_migration() {
+        let tmp = tempfile::tempdir().unwrap();
+        let desktop = tmp.path().join("Desktop");
+        let legacy = desktop.join(crate::config::LEGACY_STORAGE_DIR_NAME);
+        std::fs::create_dir_all(legacy.join(crate::config::LEGACY_INBOX_FOLDER)).unwrap();
+        std::fs::write(legacy.join("report.pdf"), "x").unwrap();
+        std::fs::write(legacy.join(crate::config::LEGACY_INBOX_FOLDER).join("a.lnk"), "x").unwrap();
+
+        let mut cfg = Config {
+            storage_root: None,
+            categories: {
+                let mut cats = default_categories();
+                let mut inbox =
+                    crate::config::Category::new_custom("inbox", "收纳盒", "收纳盒", "#5b8cff");
+                inbox.is_other = true;
+                cats.insert(0, inbox);
+                cats
+            },
+            ..Default::default()
+        };
+        assert!(!cfg.migrated_storage_rename);
+
+        migrate_storage_rename_in(&mut cfg, &desktop);
+
+        let new_root = desktop.join(crate::config::DEFAULT_STORAGE_DIR_NAME);
+        assert!(!legacy.exists(), "老目录应被搬走");
+        assert!(new_root.join("report.pdf").exists(), "根目录内容搬入新根");
+        assert!(
+            new_root.join(crate::config::DEFAULT_INBOX_FOLDER).join("a.lnk").exists(),
+            "兜底盒目录改名且内容保留"
+        );
+        let inbox = cfg.categories.iter().find(|c| c.id == "inbox").unwrap();
+        assert_eq!(inbox.folder, crate::config::DEFAULT_INBOX_FOLDER);
+        assert!(cfg.migrated_storage_rename, "迁移标记置位");
+
+        // 幂等：再跑一次不动任何东西
+        migrate_storage_rename_in(&mut cfg, &desktop);
+        assert!(new_root.join(crate::config::DEFAULT_INBOX_FOLDER).join("a.lnk").exists());
+    }
+
+    #[test]
+    fn test_storage_rename_merge_when_new_root_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let desktop = tmp.path().join("Desktop");
+        let legacy = desktop.join(crate::config::LEGACY_STORAGE_DIR_NAME);
+        let new_root = desktop.join(crate::config::DEFAULT_STORAGE_DIR_NAME);
+        std::fs::create_dir_all(&legacy).unwrap();
+        std::fs::create_dir_all(&new_root).unwrap();
+        std::fs::write(legacy.join("old.txt"), "x").unwrap();
+        std::fs::write(new_root.join("new.txt"), "y").unwrap();
+        // 同名冲突：两侧都有 inbox.txt → unique_destination 防覆盖
+        std::fs::write(legacy.join("inbox.txt"), "old").unwrap();
+        std::fs::write(new_root.join("inbox.txt"), "new").unwrap();
+
+        let mut cfg = Config::default();
+        migrate_storage_rename_in(&mut cfg, &desktop);
+        assert!(new_root.join("old.txt").exists());
+        assert!(new_root.join("new.txt").exists());
+        assert!(new_root.join("inbox.txt").exists());
+        assert!(new_root.join("inbox (2).txt").exists(), "同名文件应冲突改名");
+        assert_eq!(
+            std::fs::read_to_string(new_root.join("inbox (2).txt")).unwrap(),
+            "old",
+            "并入的应是老目录那份"
+        );
     }
 
     #[test]

@@ -87,7 +87,7 @@ export interface OrganizeReport {
 export const api = {
   scan: () => invoke<ScanPayload>("scan_desktop"),
   runtimeInfo: () =>
-    invoke<{ integrity: string; lowIntegrity: boolean; desktopDir: string; desktopRedirected: boolean }>("get_runtime_info"),
+    invoke<{ integrity: string; lowIntegrity: boolean; desktopDir: string; desktopRedirected: boolean; webviewDirPrimary: boolean }>("get_runtime_info"),
   organize: () => invoke<OrganizeReport>("organize_desktop"),
   organizeCategory: (boxId: string) =>
     invoke<OrganizeReport>("organize_category", { boxId }),

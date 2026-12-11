@@ -1,7 +1,7 @@
 //! PureDesk —— 轻量级 Windows 桌面整理收纳工具。
 //!
 //! 设计原则（对标“元气桌面整理”的核心能力，去掉一切商业化负担）：
-//! - 一键整理：按扩展名/文件夹规则把桌面文件移入 `桌面\桌面整理\<分类>`；
+//! - 一键整理：按扩展名/文件夹规则把桌面文件移入 `桌面\纯净桌面\<分类>`；
 //! - 收纳盒：每个分类一个无边框透明小窗，永久钉在桌面层（普通窗口之下）；
 //! - 自动整理：监听桌面目录，新文件自动归位；
 //! - 纯本地：无账号、无广告、无后台上报，配置就是一个 JSON。
@@ -128,10 +128,23 @@ pub fn run() {
         let mut cfg = state.config_write();
         let n = organize::migrate_single_box_files(&mut cfg);
         drop(cfg);
-        if n > 0 {
+            if n > 0 {
+                state.persist_config().ok();
+                logging::log_line(&format!("migration merged {n} items"));
+            }
+    // 收纳目录改名迁移（一次性）：桌面整理→纯净桌面、收纳盒→收纳月台
+    // 老用户升级后自动搬家；全新安装无老目录时只对齐 inbox 目录名
+    {
+        let state = app.state::<AppState>();
+        let mut cfg = state.config_write();
+        let before = cfg.migrated_storage_rename;
+        organize::migrate_storage_rename(&mut cfg);
+        drop(cfg);
+        if !before {
             state.persist_config().ok();
-            logging::log_line(&format!("migration merged {n} items"));
+            logging::log_line("storage rename migration: done");
         }
+    }
     }
     // 存储区自愈：清理历史上“目录被搬进自身子树”产生的嵌套骨架
     // （必须发生在扫描/建盒之前，避免垃圾结构进入盒子视图）
@@ -146,6 +159,15 @@ pub fn run() {
         }
     }
             logging::log_line("setup: begin");
+            // 僵尸 WebView2 清理：上一次被强杀/崩溃的实例可能留下 msedgewebview2
+            // 孤儿进程锁住 EBWebView 数据目录（HRESULT 0x800700AA「资源在使用中」，
+            // 主面板 12 次重试全败的根因）。必须在新建任何窗口之前清掉它们。
+            #[cfg(windows)]
+            {
+                if let Some(n) = winutil::kill_stale_webview2() {
+                    logging::log_line(&format!("killed {n} stale webview2 process(es) before startup"));
+                }
+            }
             create_main_window(&handle)?;
             logging::log_line("setup: main window ok");
             setup_tray(&handle)?;
