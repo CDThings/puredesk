@@ -75,7 +75,7 @@ export const svg = {
   /** 钉住（面板保持展开不收起） */
   pin:
     `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l1 6h2l-1.5 2H13l-.5 8L8.5 12H7.5L6 10h2l1-6z"/></svg>`,
-  /** 拖把（收纳岛拖动位置） */
+  /** 拖把（月台拖动位置） */
   grip:
     `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`,
 };

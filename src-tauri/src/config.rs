@@ -90,17 +90,17 @@ impl Category {
     }
 }
 
-/// 收纳岛（顶部灵动岛式状态胶囊）配置
+/// 月台（屏幕顶部的常驻状态胶囊）配置
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub struct IslandCfg {
+pub struct DeckCfg {
     pub enabled: bool,
     /// 胶囊左上角（逻辑像素）；0,0 表示未定位，窗口创建时按主屏顶部居中计算
     pub x: f64,
     pub y: f64,
 }
 
-impl Default for IslandCfg {
+impl Default for DeckCfg {
     fn default() -> Self {
         Self { enabled: true, x: 0.0, y: 0.0 }
     }
@@ -152,9 +152,9 @@ pub struct Config {
     /// 收纳盒图标基准大小（px）；None=默认 30。前端据此设置 CSS 变量 --icon
     #[serde(default)]
     pub icon_size: Option<u32>,
-    /// 收纳岛（顶部灵动岛式状态胶囊）；默认启用
+    /// 月台（屏幕顶部的常驻状态胶囊）；默认启用
     #[serde(default)]
-    pub island: IslandCfg,
+    pub deck: DeckCfg,
     pub categories: Vec<Category>,
     /// 排除规则（支持 * 与 ? 通配，匹配文件名，不区分大小写）
     pub excludes: Vec<String>,
@@ -185,7 +185,7 @@ impl Default for Config {
             hide_storage_folder: false,
             migrated_single_box: true,
             icon_size: None,
-            island: IslandCfg::default(),
+            deck: DeckCfg::default(),
             // 单盒模型：只显示一个兜底「收纳盒」，预设规则保留但默认停用。
             // 内置预设（含收纳盒）标记 built_in=true → 不可删除（防误删）；
             // 用户新建盒子一律 built_in=false → 可删除（文件自动还原到桌面）。
@@ -266,10 +266,26 @@ pub fn config_path() -> PathBuf {
         .clone()
 }
 
+/// 把配置 JSON 文本解析为 Config（含改名前旧键的兼容映射）
+pub fn from_json(s: &str) -> Config {
+    // 兼容改名前的配置键：月台早期版本叫 "island"，读入时自动映射为 "deck"
+    let mut root: serde_json::Value = serde_json::from_str(s).unwrap_or(serde_json::Value::Null);
+    if let Some(obj) = root.as_object_mut() {
+        if !obj.contains_key("deck") {
+            if let Some(v) = obj.remove("island") {
+                obj.insert("deck".to_string(), v);
+            }
+        } else {
+            obj.remove("island");
+        }
+    }
+    serde_json::from_value(root).unwrap_or_default()
+}
+
 pub fn load() -> Config {
     match std::fs::read_to_string(config_path()) {
         Ok(s) => {
-            let mut cfg: Config = serde_json::from_str(&s).unwrap_or_default();
+            let mut cfg = from_json(&s);
             // 合并新增的默认排除项（老配置升级时自动获得新规则）
             for d in DEFAULT_EXCLUDES {
                 if !cfg.excludes.iter().any(|e| e.eq_ignore_ascii_case(d)) {
@@ -342,17 +358,27 @@ mod tests {
         let cfg: Config = serde_json::from_str(s).unwrap();
         assert!(!cfg.auto_organize);
         assert_eq!(cfg.categories.len(), 9); // inbox + 8 预设
-        // 老配置缺 island 字段 → 默认启用收纳岛
-        assert!(cfg.island.enabled);
+        // 老配置缺 deck 字段 → 默认启用月台
+        assert!(cfg.deck.enabled);
     }
 
     #[test]
-    fn test_island_cfg_roundtrip() {
-        let cfg = Config { island: IslandCfg { enabled: false, x: 123.5, y: 8.0 }, ..Default::default() };
+    fn test_deck_cfg_roundtrip() {
+        let cfg = Config { deck: DeckCfg { enabled: false, x: 123.5, y: 8.0 }, ..Default::default() };
         let s = serde_json::to_string(&cfg).unwrap();
-        assert!(s.contains(r#""island":{"enabled":false,"x":123.5,"y":8.0}"#));
+        assert!(s.contains(r#""deck":{"enabled":false,"x":123.5,"y":8.0}"#));
         let back: Config = serde_json::from_str(&s).unwrap();
-        assert_eq!(back.island, cfg.island);
+        assert_eq!(back.deck, cfg.deck);
+    }
+
+    #[test]
+    fn test_old_island_key_maps_to_deck() {
+        // 老配置里写的是 "island"（改名前的字段名）：解析时自动映射到 deck
+        let cfg = from_json(r#"{"island":{"enabled":true,"x":5.0,"y":2.0}}"#);
+        assert!(cfg.deck.enabled && cfg.deck.x == 5.0, "老 island 键应映射到 deck");
+        // 新键优先于旧键（旧键被忽略）
+        let cfg2 = from_json(r#"{"deck":{"enabled":false,"x":9.0,"y":1.0},"island":{"enabled":true,"x":5.0,"y":2.0}}"#);
+        assert!(!cfg2.deck.enabled && cfg2.deck.x == 9.0, "deck 键应优先");
     }
 
     #[test]

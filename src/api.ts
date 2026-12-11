@@ -26,8 +26,8 @@ export interface BoxCfg {
   visible: boolean;
 }
 
-/** 收纳岛（顶部灵动岛式状态胶囊）配置 */
-export interface IslandCfg {
+/** 月台（屏幕顶部的常驻状态胶囊）配置 */
+export interface DeckCfg {
   enabled: boolean;
   /** 胶囊左上角（逻辑像素）；0,0 表示未定位，由后端按主屏顶部居中计算 */
   x: number;
@@ -42,8 +42,8 @@ export interface Config {
   hideStorageFolder: boolean;
   /** 收纳盒图标基准大小（px）；缺省=30 */
   iconSize?: number | null;
-  /** 收纳岛（顶部灵动岛式状态胶囊） */
-  island: IslandCfg;
+  /** 月台（屏幕顶部的常驻状态胶囊）；老配置里的 island 键已做兼容映射 */
+  deck: DeckCfg;
   categories: Category[];
   excludes: string[];
   boxes: BoxCfg[];
@@ -127,10 +127,10 @@ export const api = {
   setBoxIconSize: (size: number) => invoke<void>("set_box_icon_size", { size }),
   setAutostart: (enable: boolean) => invoke<void>("set_autostart", { enable }),
   getAutostart: () => invoke<boolean>("get_autostart"),
-  /** 展开/收起收纳岛（悬停驱动；后端幂等） */
-  islandExpand: (expanded: boolean) => invoke<void>("island_expand", { expanded }),
-  /** 显示/隐藏收纳岛（设置页与托盘共用） */
-  setIslandVisible: (visible: boolean) => invoke<void>("set_island_visible", { visible }),
+  /** 展开/收起月台（悬停驱动；后端幂等） */
+  deckExpand: (expanded: boolean) => invoke<void>("deck_expand", { expanded }),
+  /** 显示/隐藏月台（设置页与托盘共用） */
+  setDeckVisible: (visible: boolean) => invoke<void>("set_deck_visible", { visible }),
   hideMain: () => invoke<void>("hide_main"),
   quit: () => invoke<void>("quit_app"),
 };

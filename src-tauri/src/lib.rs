@@ -12,7 +12,7 @@ mod config;
 #[cfg(windows)]
 mod droptarget;
 mod icons;
-mod islandwin;
+mod deckwin;
 mod logging;
 mod organize;
 mod scan;
@@ -110,8 +110,8 @@ pub fn run() {
             commands::set_box_icon_size,
             commands::set_autostart,
             commands::get_autostart,
-            commands::island_expand,
-            commands::set_island_visible,
+            commands::deck_expand,
+            commands::set_deck_visible,
             commands::hide_main,
             commands::quit_app,
         ])
@@ -169,13 +169,13 @@ pub fn run() {
                 logging::log_line(&format!("setup: boxwin sync failed (recoverable): {e}"));
             }
             logging::log_line("setup: boxes ok");
-            // 收纳岛创建失败同样不拖垮应用：主面板/托盘/盒子保持可用
-            if let Err(e) = islandwin::sync(&handle) {
-                logging::log_line(&format!("setup: island sync failed (recoverable): {e}"));
+            // 月台创建失败同样不拖垮应用：主面板/托盘/盒子保持可用
+            if let Err(e) = deckwin::sync(&handle) {
+                logging::log_line(&format!("setup: deck sync failed (recoverable): {e}"));
             }
-            logging::log_line("setup: island ok");
-            // 岛的全屏避让线程：前台全屏应用盖住屏幕时让位隐藏，退出后自动恢复
-            islandwin::spawn_avoider(handle.clone());
+            logging::log_line("setup: deck ok");
+            // 月台的全屏避让线程：前台全屏应用盖住屏幕时让位隐藏，退出后自动恢复
+            deckwin::spawn_avoider(handle.clone());
             refresh_storage_visibility(&handle);
             // 透明盒子的 Chrome 子窗口出现较晚，延后重新注入拖放目标
             #[cfg(windows)]
@@ -303,9 +303,9 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示主面板", true, None::<&str>)?;
     let organize_now = MenuItem::with_id(app, "organize", "立即整理桌面", true, None::<&str>)?;
     let restore_all = MenuItem::with_id(app, "restore_all", "一键还原桌面", true, None::<&str>)?;
-    let island = MenuItem::with_id(app, "island", "显示/隐藏收纳岛", true, None::<&str>)?;
+    let deck = MenuItem::with_id(app, "deck", "显示/隐藏月台", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 PureDesk", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &organize_now, &restore_all, &island, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &organize_now, &restore_all, &deck, &quit])?;
 
     TrayIconBuilder::with_id("puredesk-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())
@@ -347,15 +347,15 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                     let _ = app.emit("boxes-changed", ());
                 });
             }
-            "island" => {
+            "deck" => {
                 let app = app.clone();
                 std::thread::spawn(move || {
                     let Some(state) = app.try_state::<AppState>() else {
                         return;
                     };
-                    let cur = state.config_read().island.enabled;
-                    if let Err(e) = islandwin::set_visible(&app, !cur) {
-                        logging::log_line(&format!("toggle island failed: {e}"));
+                    let cur = state.config_read().deck.enabled;
+                    if let Err(e) = deckwin::set_visible(&app, !cur) {
+                        logging::log_line(&format!("toggle deck failed: {e}"));
                     }
                     let _ = app.emit("scan-changed", ());
                 });
@@ -402,21 +402,21 @@ fn schedule_pin(app: tauri::AppHandle, id: String) {
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let label = window.label().to_string();
     let is_box = label.starts_with("box-");
-    let is_island = label == islandwin::LABEL;
-    if !is_box && !is_island && label != "main" {
+    let is_deck = label == deckwin::LABEL;
+    if !is_box && !is_deck && label != "main" {
         return;
     }
     match event {
         WindowEvent::Moved(pos) => {
-            if is_island {
-                // 收纳岛被拖到新位置（前端 startDragging）→ 持久化 x/y（逻辑像素），重启沿用
+            if is_deck {
+                // 月台被拖到新位置（前端 startDragging）→ 持久化 x/y（逻辑像素），重启沿用
                 let scale = window.scale_factor().unwrap_or(1.0);
                 let app = window.app_handle();
                 let state = app.state::<AppState>();
                 {
                     let mut cfg = state.config_write();
-                    cfg.island.x = pos.x as f64 / scale;
-                    cfg.island.y = pos.y as f64 / scale;
+                    cfg.deck.x = pos.x as f64 / scale;
+                    cfg.deck.y = pos.y as f64 / scale;
                 }
                 state.geom_dirty.store(true, Ordering::Relaxed);
                 return;
@@ -473,8 +473,8 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             }
         }
         WindowEvent::CloseRequested { api, .. } => {
-            if is_island {
-                // 收纳岛：关闭=隐藏（常驻小组件；Alt+F4 / 系统关闭请求都不退出）
+            if is_deck {
+                // 月台：关闭=隐藏（常驻小组件；Alt+F4 / 系统关闭请求都不退出）
                 api.prevent_close();
                 let _ = window.hide();
             } else if is_box {
