@@ -84,10 +84,25 @@ export interface OrganizeReport {
   skipped: number;
 }
 
+export interface ProxyAudit {
+  status: "absent" | "reachable" | "unreachable" | "unsupported-scheme";
+  url?: string;
+  source?: string;
+  scheme?: string;
+}
+
+export interface RuntimeInfo {
+  integrity: string;
+  lowIntegrity: boolean;
+  desktopDir: string;
+  desktopRedirected: boolean;
+  webviewDirPrimary: boolean;
+  proxyAudit: ProxyAudit;
+}
+
 export const api = {
   scan: () => invoke<ScanPayload>("scan_desktop"),
-  runtimeInfo: () =>
-    invoke<{ integrity: string; lowIntegrity: boolean; desktopDir: string; desktopRedirected: boolean; webviewDirPrimary: boolean }>("get_runtime_info"),
+  runtimeInfo: () => invoke<RuntimeInfo>("get_runtime_info"),
   organize: () => invoke<OrganizeReport>("organize_desktop"),
   organizeCategory: (boxId: string) =>
     invoke<OrganizeReport>("organize_category", { boxId }),

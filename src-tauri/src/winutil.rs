@@ -109,10 +109,10 @@ pub fn set_hidden(path: &std::path::Path, hidden: bool) -> bool {
   {
     // macOS 的「隐藏文件」= chflags 的 hidden 标志位（Finder 隐藏文件机制）
     let flag = if hidden { "hidden" } else { "nouchg" };
-    std::process::Command::new("chflags")
-      .arg(flag)
-      .arg(path)
-      .status()
+    let mut cmd = std::process::Command::new("chflags");
+    cmd.arg(flag).arg(path);
+    crate::proxy::strip_proxy_env(&mut cmd); // 子进程不继承代理变量（环境约定）
+    cmd.status()
       .map(|s| s.success())
       .unwrap_or(false)
   }
@@ -130,22 +130,22 @@ pub fn set_hidden(path: &std::path::Path, hidden: bool) -> bool {
 #[cfg(windows)]
 pub fn kill_stale_webview2() -> Option<usize> {
     // 快速探测：系统里根本没有 msedgewebview2 时，省掉较慢的 CIM 查询
-    let probe = std::process::Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq msedgewebview2.exe", "/NH"])
-        .output()
-        .ok()?;
+    let mut probe = std::process::Command::new("tasklist");
+    probe.args(["/FI", "IMAGENAME eq msedgewebview2.exe", "/NH"]);
+    crate::proxy::strip_proxy_env(&mut probe); // 子进程不继承代理变量（环境约定）
+    let probe = probe.output().ok()?;
     let probe_text = String::from_utf8_lossy(&probe.stdout);
     if !probe_text.to_ascii_lowercase().contains("msedgewebview2") {
         return Some(0);
     }
     // 按命令行特征找出属于 puredesk 的 webview 子进程并结束
-    let out = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile", "-NonInteractive", "-Command",
-            "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -like '*puredesk*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Output $_.ProcessId }",
-        ])
-        .output()
-        .ok()?;
+    let mut ps = std::process::Command::new("powershell");
+    ps.args([
+        "-NoProfile", "-NonInteractive", "-Command",
+        "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -like '*puredesk*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Output $_.ProcessId }",
+    ]);
+    crate::proxy::strip_proxy_env(&mut ps); // 子进程不继承代理变量（环境约定）
+    let out = ps.output().ok()?;
     let n = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter(|l| !l.trim().is_empty() && l.trim().chars().all(|c| c.is_ascii_digit()))

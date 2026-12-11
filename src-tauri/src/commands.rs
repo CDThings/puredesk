@@ -115,10 +115,32 @@ pub async fn get_runtime_info(app: AppHandle) -> Result<serde_json::Value, Strin
             "desktopDir": ddir.to_string_lossy(),
             "desktopRedirected": redirected,
             "webviewDirPrimary": dir_primary,
+            "proxyAudit": proxy_audit_json(&crate::proxy::self_check()),
         }))
     }
     #[cfg(not(windows))]
-    Ok(serde_json::json!({ "integrity": "n/a", "lowIntegrity": false, "desktopDir": "", "desktopRedirected": false, "webviewDirPrimary": true }))
+    {
+        let st = crate::proxy::self_check();
+        Ok(serde_json::json!({
+            "integrity": "n/a",
+            "lowIntegrity": false,
+            "desktopDir": "",
+            "desktopRedirected": false,
+            "webviewDirPrimary": true,
+            "proxyAudit": proxy_audit_json(&st),
+        }))
+    }
+}
+
+/// 把 proxy 审计结果序列化为诊断 JSON（前端"网络诊断"用）
+fn proxy_audit_json(st: &crate::proxy::ProxyStatus) -> serde_json::Value {
+    use crate::proxy::ProxyStatus as S;
+    match st {
+        S::Absent => serde_json::json!({ "status": "absent" }),
+        S::Reachable { url, source } => serde_json::json!({ "status": "reachable", "url": url, "source": source }),
+        S::Unreachable { url, source } => serde_json::json!({ "status": "unreachable", "url": url, "source": source }),
+        S::UnsupportedScheme { raw, scheme } => serde_json::json!({ "status": "unsupported-scheme", "url": raw, "scheme": scheme }),
+    }
 }
 
 /// 调试用：前端把拖拽事件写入日志，用于诊断系统级拖放是否到达
@@ -228,20 +250,21 @@ pub async fn open_path(app: AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn reveal_path(path: String) -> Result<(), String> {
+    // 子进程环境约定：系统资源管理器/finder 定位文件不需要网络，
+    // 统一不继承代理变量（死代理不会传播给系统 shell）
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer")
-            .arg(format!("/select,{}", path))
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = std::process::Command::new("explorer");
+        cmd.arg(format!("/select,{}", path));
+        crate::proxy::strip_proxy_env(&mut cmd);
+        cmd.spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open")
-            .arg("-R")
-            .arg(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = std::process::Command::new("open");
+        cmd.args(["-R", &path]);
+        crate::proxy::strip_proxy_env(&mut cmd);
+        cmd.spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {

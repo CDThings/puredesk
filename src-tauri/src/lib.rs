@@ -15,6 +15,7 @@ mod icons;
 mod deckwin;
 mod logging;
 mod organize;
+mod proxy;
 mod scan;
 mod state;
 mod watcher;
@@ -172,6 +173,27 @@ pub fn run() {
             logging::log_line("setup: main window ok");
             setup_tray(&handle)?;
             logging::log_line("setup: tray ok");
+            // 代理环境变量审计（"死代理"事故复盘）：继承到的陈旧代理变量
+            // （旧 explorer 链条残留，端口已无监听）不会瘫痪本软件（纯本地收纳、
+            // 自身不出站请求），但会拖累 WebView2 引导器/未来出站流量。
+            // 启动即记录诊断：来源变量名 + 清洗后的值 + 可达性结论。
+            match proxy::self_check() {
+                proxy::ProxyStatus::Absent => {}
+                proxy::ProxyStatus::Reachable { url, source } => {
+                    logging::log_line(&format!("proxy audit: {source}={url} reachable"));
+                }
+                proxy::ProxyStatus::Unreachable { url, source } => {
+                    logging::log_line(&format!(
+                        "proxy audit: {source}={url} UNREACHABLE (no listener) — degraded to direct; \
+                         fix: correct the proxy / clear the stale env var / restart explorer"
+                    ));
+                }
+                proxy::ProxyStatus::UnsupportedScheme { raw, scheme } => {
+                    logging::log_line(&format!(
+                        "proxy audit: unsupported scheme '{scheme}' in proxy value ({raw}) — not routed"
+                    ));
+                }
+            }
             watcher::spawn(handle.clone());
             spawn_geom_flusher(handle.clone());
             // 全局快捷键

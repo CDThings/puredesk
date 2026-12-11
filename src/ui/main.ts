@@ -2,7 +2,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "../api";
-import type { BoxSnapshot, Config, DesktopItem, ScanPayload } from "../api";
+import type { BoxSnapshot, Config, DesktopItem, ProxyAudit, ScanPayload } from "../api";
 import { openMenu } from "../menu";
 import { promptText } from "./dialog";
 import { esc, extBadge, fmtSize, fmtTime, svg } from "../util";
@@ -48,6 +48,15 @@ export function initMain(): void {
             <span>② 或在「设置」把收纳存储位置改到非桌面路径，并谨慎使用自动整理。</span>
           </div>
         </section>
+        <section class="warn-banner" id="proxy-banner" hidden>
+          <div class="warn-text">
+            <b>⚠️ 检测到「死代理」环境变量</b>
+            <span id="proxy-detail"></span>
+            <span>软件本身为纯本地收纳、不受影响；但残留代理可能拖累 WebView 引导器/未来联网功能。</span>
+            <span>修复：① 把代理变量改成可用端口或删掉；② 若注册表已干净，请重启 explorer（任务管理器 → Windows 资源管理器 → 重新启动）再启动本软件；③ 本软件子进程均不继承代理变量，可放心。</span>
+            <span><button id="proxy-recheck" class="mini-btn">重新诊断</button></span>
+          </div>
+        </section>
         <section class="hero">
           <div class="stats" id="stats"></div>
           <div class="actions">
@@ -84,6 +93,7 @@ export function initMain(): void {
   void api
     .runtimeInfo()
     .then((info) => {
+      applyProxyBanner(info.proxyAudit);
       const banner = document.getElementById("warn-banner");
       if (banner && info.lowIntegrity) {
         banner.hidden = false;
@@ -107,6 +117,36 @@ export function initMain(): void {
       }
     })
     .catch(() => undefined);
+}
+
+/** 死代理/异常代理诊断横幅：后端审计结论 → 修复指引 */
+function applyProxyBanner(audit: ProxyAudit): void {
+  const el = document.getElementById("proxy-banner");
+  if (!el) return;
+  const detail = document.getElementById("proxy-detail")!;
+  const show = (msg: string) => {
+    detail.textContent = msg;
+    el.hidden = false;
+  };
+  switch (audit.status) {
+    case "unreachable":
+      show(`环境变量 ${audit.source} = ${audit.url}，但该端口没有进程监听（死代理）。`);
+      break;
+    case "unsupported-scheme":
+      show(`代理变量使用不支持的协议 ${audit.scheme}://，已按直连降级。`);
+      break;
+    case "reachable":
+      el.hidden = true; // 代理可用：不打扰
+      break;
+    default:
+      el.hidden = true; // 未设置代理
+  }
+  const btn = document.getElementById("proxy-recheck");
+  if (btn) {
+    btn.onclick = () => {
+      void api.runtimeInfo().then((i) => applyProxyBanner(i.proxyAudit)).catch(() => {});
+    };
+  }
 }
 
 let refreshTimer = 0;
