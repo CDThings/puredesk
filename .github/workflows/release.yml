@@ -129,25 +129,21 @@ jobs:
       - name: Compute SHA256SUMS
         shell: bash
         run: |
+          # 注意：upload-artifact 保留嵌套相对路径（exe 在 src-tauri/target/release/bundle/nsis/ 下），
+          # 故用 find 递归定位，不用一层 glob（glob 未展开会在 pipefail 下让步骤失败）
           cd artifacts
           : > SHA256SUMS.txt
-          # Windows NSIS + 便携 zip
-          sha256sum puredesk-windows/*.exe puredesk-windows/*.zip 2>/dev/null | while read -r sum name; do
-            echo "$sum  $(basename "$name")" >> SHA256SUMS.txt
-          done
-          # macOS DMG（aarch64）
-          find . -name '*.dmg' 2>/dev/null | while read -r f; do
+          find . -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.dmg' \) | LC_ALL=C sort | while read -r f; do
             echo "$(sha256sum "$f" | awk '{print $1}')  $(basename "$f")" >> SHA256SUMS.txt
           done
-          sort -o SHA256SUMS.txt SHA256SUMS.txt
+          sort SHA256SUMS.txt -o SHA256SUMS.txt
           echo "=== SHA256SUMS.txt ==="; cat SHA256SUMS.txt
 
       - name: Collect release files
         shell: bash
         run: |
           mkdir -p release-files
-          cp artifacts/puredesk-windows/*.exe artifacts/puredesk-windows/*.zip release-files/ 2>/dev/null || true
-          find artifacts -name '*.dmg' 2>/dev/null -exec cp {} release-files/ \;
+          find artifacts -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.dmg' \) -exec cp {} release-files/ \;
           cp artifacts/SHA256SUMS.txt release-files/
           echo "=== release-files ==="; ls -la release-files/
 
