@@ -68,14 +68,10 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    # 双架构：macos-13 = Intel (x86_64)，macos-latest = Apple Silicon (aarch64)。
-    # Tauri 按 runner 宿主架构产出对应 DMG（文件名自动带架构后缀）。
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runs-on: macos-13, arch: x86_64 }
-          - { runs-on: macos-latest, arch: aarch64 }
+    # 单架构：macos-latest = Apple Silicon (aarch64)。
+    # GitHub 已下线 Intel macOS runner（macos-13 等标签不再可用），故仅出 aarch64 DMG；
+    # Intel Mac 用户可经 Rosetta 2 运行，x86_64 产物后续再补。
+    runs-on: macos-latest
     permissions:
       contents: read
     steps:
@@ -101,16 +97,16 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
-      - name: Build .app + DMG (unsigned, ${{ matrix.arch }})
+      - name: Build .app + DMG (unsigned)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ""
         working-directory: src-tauri
-        run: npx tauri build --config '{"bundle":{"targets":["app","dmg"]}}' || echo "bundle skipped"
+        run: npx tauri build --config '{"bundle":{"targets":["app","dmg"]}}'
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: puredesk-macos-${{ matrix.arch }}
+          name: puredesk-macos
           path: |
             src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
@@ -139,8 +135,8 @@ jobs:
           sha256sum puredesk-windows/*.exe puredesk-windows/*.zip 2>/dev/null | while read -r sum name; do
             echo "$sum  $(basename "$name")" >> SHA256SUMS.txt
           done
-          # macOS DMG（双架构：x86_64 + aarch64）
-          find puredesk-macos-* -name '*.dmg' 2>/dev/null | while read -r f; do
+          # macOS DMG（aarch64）
+          find . -name '*.dmg' 2>/dev/null | while read -r f; do
             echo "$(sha256sum "$f" | awk '{print $1}')  $(basename "$f")" >> SHA256SUMS.txt
           done
           sort -o SHA256SUMS.txt SHA256SUMS.txt
@@ -151,7 +147,7 @@ jobs:
         run: |
           mkdir -p release-files
           cp artifacts/puredesk-windows/*.exe artifacts/puredesk-windows/*.zip release-files/ 2>/dev/null || true
-          find artifacts/puredesk-macos-* -name '*.dmg' 2>/dev/null -exec cp {} release-files/ \;
+          find artifacts -name '*.dmg' 2>/dev/null -exec cp {} release-files/ \;
           cp artifacts/SHA256SUMS.txt release-files/
           echo "=== release-files ==="; ls -la release-files/
 
