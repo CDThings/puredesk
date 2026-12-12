@@ -3,342 +3,359 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PureDesk · 宣传册</title>
+<title>PureDesk · 发圈图（9:16 × 4）</title>
 <!--
-  PureDesk 竖版宣传册（9:16 · 1080×1920）
+  PureDesk 社交平台发圈图（小红书 / 抖音 / 发圈 通用）
+  - 竖版 9:16，单张 1080×1920，共 4 张 slides 垂直堆叠；每张都是独立可发的 9:16 图
   - 单文件零依赖：内嵌全部样式与 SVG 图标，无外链
-  - 截图建议：浏览器打开后 100% 缩放，整页即 1080×1920；
-    或 F12 → 设备模拟 1080×1920 后对 body 截图
-  - 截图素材（screenshot-main.png / screenshot-organized.jpg）与本文件放同一目录
+  - 截图：浏览器 100% 打开，逐张对 `.slide` 截图（每张正好 1080×1920）；
+    或 F12 设备模拟 1080 宽，分别截每个 .slide
+  - 截图素材（screenshot-main.png / screenshot-organized.jpg）与本文件同目录
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
     --bg: #0d1117;
-    --bg-soft: rgba(255,255,255,.05);
+    --card: rgba(255,255,255,.05);
+    --card-2: rgba(255,255,255,.03);
     --line: rgba(255,255,255,.09);
     --txt: #e8edf4;
-    --txt-dim: #93a0b4;
-    --txt-faint: #5d6a7e;
+    --dim: #93a0b4;
+    --faint: #5d6a7e;
     --accent: #5b8cff;
     --accent-2: #38d0ec;
     --green: #34c77b;
     --orange: #ff9f43;
   }
-  html, body { background: var(--bg); color: var(--txt); }
+  html, body { background: #05070b; color: var(--txt); }
   body {
     font-family: "Segoe UI", "Segoe UI Variable", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  .page {
+
+  /* 每张发圈图：固定 1080×1920（9:16），垂直堆叠、间距分隔 */
+  .slide {
     width: 1080px; height: 1920px;
-    margin: 0 auto;
-    position: relative;
-    overflow: hidden;
+    margin: 24px auto; position: relative; overflow: hidden;
     background:
-      radial-gradient(1200px 640px at 80% -8%, rgba(91,140,255,.28), transparent 60%),
-      radial-gradient(900px 520px at 12% 26%, rgba(56,208,236,.14), transparent 60%),
-      radial-gradient(1000px 700px at 85% 96%, rgba(91,140,255,.14), transparent 60%),
+      radial-gradient(1200px 640px at 80% -8%, rgba(91,140,255,.30), transparent 60%),
+      radial-gradient(900px 520px at 12% 26%, rgba(56,208,236,.16), transparent 60%),
+      radial-gradient(1000px 700px at 85% 96%, rgba(91,140,255,.16), transparent 60%),
       var(--bg);
     display: flex; flex-direction: column;
+    border-radius: 28px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55);
   }
 
-  /* ── 顶栏 ─────────────────────────── */
-  .topbar {
-    display: flex; align-items: center; gap: 16px;
-    padding: 32px 56px 0;
+  /* ── 统一页眉 / 页脚（发圈水印位） ── */
+  .s-top {
+    display: flex; align-items: center; gap: 14px;
+    padding: 40px 60px 0;
   }
-  .logo {
-    width: 44px; height: 44px; border-radius: 12px; flex: none;
+  .s-top .logo {
+    width: 40px; height: 40px; border-radius: 11px; flex: none;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 6px 22px rgba(91,140,255,.55);
+    box-shadow: 0 6px 20px rgba(91,140,255,.5);
     display: flex; align-items: center; justify-content: center;
   }
-  .logo svg { width: 24px; height: 24px; }
-  .brand { display: flex; flex-direction: column; gap: 2px; }
-  .brand b { font-size: 27px; letter-spacing: .5px; }
-  .brand span { font-size: 15px; color: var(--txt-dim); }
-  .vbadge {
-    margin-left: auto;
-    font-size: 15px; color: var(--txt-dim);
-    border: 1px solid var(--line); border-radius: 999px;
-    padding: 7px 16px; background: var(--bg-soft);
+  .s-top .logo svg { width: 22px; height: 22px; }
+  .s-top .brand { font-size: 22px; font-weight: 700; letter-spacing: .5px; }
+  .s-top .vbadge {
+    margin-left: auto; font-size: 15px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 15px; background: var(--card);
   }
+  .s-foot {
+    margin-top: auto; padding: 0 60px 34px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    color: var(--faint); font-size: 16px;
+  }
+  .s-foot b { color: var(--dim); font-weight: 600; }
+  .s-foot .ghlink { font-family: Consolas, Menlo, monospace; color: var(--accent-2); font-size: 15px; }
+  .s-foot .handle { color: var(--dim); }
+  .s-foot .handle em { font-style: normal; color: var(--accent-2); font-weight: 700; }
 
-  /* ── Hero ─────────────────────────── */
-  .hero { padding: 30px 56px 0; }
-  .hero h1 { font-size: 52px; line-height: 1.2; font-weight: 700; letter-spacing: .5px; }
-  .hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .hero p { margin-top: 14px; font-size: 19px; line-height: 1.6; color: var(--txt-dim); max-width: 880px; }
+  /* 通用：区块标题 */
+  .kicker {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 700; letter-spacing: 3px;
+    color: var(--accent-2); text-transform: uppercase;
+  }
+  .kicker::before { content: ""; width: 28px; height: 3px; border-radius: 2px; background: var(--accent-2); }
 
-  .tags { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-  .tag {
-    font-size: 15px; padding: 6px 15px; border-radius: 999px;
-    border: 1px solid var(--line); background: var(--bg-soft); color: var(--txt-dim);
-    display: inline-flex; align-items: center; gap: 8px;
+  /* ═══ Slide 1 · 封面 ═══ */
+  .cover { justify-content: center; align-items: flex-start; padding: 0 60px; }
+  .cover .lead { font-size: 22px; font-weight: 700; letter-spacing: 8px; color: var(--accent-2); margin-bottom: 26px; }
+  .cover h1 { font-size: 104px; line-height: 1.08; font-weight: 800; letter-spacing: 1px; }
+  .cover h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .cover .sub { margin-top: 30px; font-size: 30px; line-height: 1.5; color: var(--dim); max-width: 860px; }
+  .cover .chips { display: flex; gap: 16px; margin-top: 44px; flex-wrap: wrap; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 12px;
+    font-size: 22px; font-weight: 600; padding: 16px 26px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line);
   }
-  .tag .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none; }
-  .tag.hot { border-color: rgba(91,140,255,.5); color: var(--txt); }
+  .chip svg { width: 26px; height: 26px; flex: none; }
+  .chip.hl { border-color: rgba(56,208,236,.5); background: rgba(56,208,236,.10); }
+  .cover .cta {
+    margin-top: 54px; display: flex; align-items: center; gap: 18px;
+    font-size: 24px; font-weight: 700;
+  }
+  .cover .cta .btn {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: linear-gradient(135deg, var(--accent), #4a6fe8); color: #fff;
+    padding: 20px 34px; border-radius: 16px; box-shadow: 0 12px 34px rgba(91,140,255,.5);
+  }
+  .cover .cta .btn svg { width: 24px; height: 24px; }
+  .cover .cta .gh { font-family: Consolas, Menlo, monospace; color: var(--accent-2); font-size: 20px; }
 
-  /* ── 截图（两张并排，省纵向空间） ── */
-  .shots {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-    margin: 24px 56px 0;
+  /* ═══ Slide 2 · 核心功能 ═══ */
+  .feat-page { padding: 0 60px; }
+  .feat-page .head { margin: 44px 0 34px; }
+  .feat-page .head h2 { font-size: 52px; font-weight: 800; margin-top: 18px; }
+  .feat-page .head h2 em { font-style: normal; color: var(--accent-2); }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .fcard {
+    display: flex; gap: 20px; align-items: flex-start;
+    padding: 30px 28px; border-radius: 22px;
+    background: var(--card); border: 1px solid var(--line);
   }
-  .shot {
-    border-radius: 18px; overflow: hidden;
-    border: 1px solid var(--line);
-    box-shadow: 0 14px 44px rgba(0,0,0,.5);
-    background: #11151d;
-  }
-  .shot img { display: block; width: 100%; height: 300px; object-fit: cover; object-position: top; }
-  .shot-cap { display: flex; align-items: center; gap: 8px; padding: 9px 14px; font-size: 13px; color: var(--txt-dim); background: rgba(255,255,255,.03); }
-  .shot-cap b { color: var(--txt); font-weight: 600; }
-
-  /* ── 区块标题 ─────────────────────── */
-  .sec { padding: 0 56px; margin-top: 28px; }
-  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
-  .sec-head .no {
-    font-size: 15px; font-weight: 700; color: var(--accent);
-    border: 1px solid rgba(91,140,255,.4); border-radius: 8px; padding: 3px 10px;
-    background: rgba(91,140,255,.1);
-  }
-  .sec-head h2 { font-size: 27px; font-weight: 700; letter-spacing: .5px; }
-  .sec-head em { font-style: normal; font-size: 16px; color: var(--txt-faint); }
-
-  /* ── 功能网格 ─────────────────────── */
-  .feats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .feat {
-    display: flex; gap: 13px; align-items: flex-start;
-    padding: 14px 16px; border-radius: 14px;
-    background: var(--bg-soft); border: 1px solid var(--line);
-  }
-  .feat .ico {
-    width: 42px; height: 42px; flex: none; border-radius: 12px;
+  .fcard .ico {
+    width: 62px; height: 62px; flex: none; border-radius: 16px;
     display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg, rgba(91,140,255,.25), rgba(56,208,236,.16));
-    border: 1px solid rgba(91,140,255,.3);
-  }
-  .feat .ico svg { width: 23px; height: 23px; }
-  .feat b { font-size: 16.5px; display: block; margin-bottom: 3px; }
-  .feat p { font-size: 13.5px; color: var(--txt-dim); line-height: 1.5; }
-
-  /* ── 开源 & 下载（重点） ──────────── */
-  .oss {
-    margin-top: 26px; padding: 22px 28px;
-    border-radius: 22px;
-    background: linear-gradient(135deg, rgba(91,140,255,.16), rgba(56,208,236,.07) 55%, transparent);
+    background: linear-gradient(135deg, rgba(91,140,255,.28), rgba(56,208,236,.18));
     border: 1px solid rgba(91,140,255,.32);
   }
-  .oss-head { display: flex; align-items: center; gap: 12px; }
-  .oss-head .gh {
-    width: 42px; height: 42px; border-radius: 12px; flex: none;
-    background: #fff; display: flex; align-items: center; justify-content: center;
-  }
-  .oss-head .gh svg { width: 25px; height: 25px; }
-  .oss-head h3 { font-size: 24px; font-weight: 700; }
-  .oss-head h3 span { color: var(--accent-2); }
-  .oss-head .mit {
-    margin-left: auto; font-size: 15px; color: var(--txt-dim);
-    border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; background: var(--bg-soft);
-  }
-  .repo-line {
-    margin-top: 12px; font-size: 16px; font-family: Consolas, Menlo, monospace;
-    color: var(--accent-2); letter-spacing: .2px;
-  }
-  .oss p.desc { margin-top: 8px; font-size: 14px; color: var(--txt-dim); line-height: 1.6; }
+  .fcard .ico svg { width: 34px; height: 34px; }
+  .fcard b { font-size: 25px; display: block; margin-bottom: 8px; }
+  .fcard p { font-size: 18px; color: var(--dim); line-height: 1.55; }
 
-  .dl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 16px; }
-  .dl-card {
-    padding: 14px 16px; border-radius: 14px;
-    background: rgba(13,17,23,.6); border: 1px solid var(--line);
+  /* ═══ Slide 3 · 前后对比 ═══ */
+  .cmp { justify-content: center; padding: 0 60px; }
+  .cmp .head { text-align: center; margin-bottom: 34px; }
+  .cmp .head h2 { font-size: 52px; font-weight: 800; margin-top: 18px; }
+  .cmp .head h2 em { font-style: normal; color: var(--accent-2); }
+  .cmp-row { position: relative; }
+  .cmp-img {
+    border-radius: 20px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: 0 16px 48px rgba(0,0,0,.5); background: #11151d;
   }
-  .dl-card .plat { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .dl-card .plat svg { width: 20px; height: 20px; }
-  .dl-card .plat b { font-size: 16px; }
-  .dl-card p { font-size: 12.5px; color: var(--txt-dim); line-height: 1.55; }
-  .dl-card p b { color: var(--txt); font-family: Consolas, Menlo, monospace; font-size: 12px; display: block; margin-top: 5px; }
-  .dl-card.win { border-color: rgba(52,199,123,.4); }
-  .dl-card.mac { border-color: rgba(56,208,236,.45); }
-  .dl-card.src { border-color: rgba(91,140,255,.4); }
+  .cmp-img img { display: block; width: 100%; height: 560px; object-fit: cover; }
+  .cmp-tag {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 20px; font-weight: 700; padding: 12px 22px; border-radius: 999px;
+    position: absolute; top: 20px; left: 20px; backdrop-filter: blur(8px);
+  }
+  .cmp-tag .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .cmp-before .cmp-tag { background: rgba(255,159,67,.18); border: 1px solid rgba(255,159,67,.5); color: var(--orange); }
+  .cmp-before .cmp-tag .dot { background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+  .cmp-after .cmp-tag { background: rgba(52,199,123,.18); border: 1px solid rgba(52,199,123,.5); color: var(--green); }
+  .cmp-after .cmp-tag .dot { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .cmp-arrow {
+    align-self: center; margin: 22px 0; width: 78px; height: 78px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 30px rgba(91,140,255,.5);
+  }
+  .cmp-arrow svg { width: 40px; height: 40px; }
+  .cmp .say { text-align: center; margin-top: 30px; font-size: 30px; font-weight: 700; }
+  .cmp .say em { font-style: normal; color: var(--accent-2); }
 
-  .dl-note { margin-top: 10px; font-size: 13px; color: var(--txt-faint); line-height: 1.6; display: flex; gap: 18px; flex-wrap: wrap; }
-  .dl-note span { display: flex; align-items: center; gap: 8px; }
-  .dl-note svg { width: 14px; height: 14px; flex: none; }
-
-  /* ── 平台条 ───────────────────────── */
-  .plats { display: flex; gap: 10px; margin-top: 14px; }
-  .plat-pill {
-    flex: 1; display: flex; align-items: center; gap: 12px;
-    padding: 12px 16px; border-radius: 14px;
-    background: var(--bg-soft); border: 1px solid var(--line);
+  /* ═══ Slide 4 · 开源 / 下载 / 双平台 ═══ */
+  .oss-page { padding: 0 60px; }
+  .oss-page .head { margin: 44px 0 10px; }
+  .oss-page .head h2 { font-size: 54px; font-weight: 800; margin-top: 18px; }
+  .oss-page .head h2 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .oss-page .repo {
+    margin-top: 22px; font-family: Consolas, Menlo, monospace; font-size: 26px;
+    color: var(--accent-2); display: flex; align-items: center; gap: 14px;
+    padding: 18px 24px; border-radius: 16px; background: var(--card-2); border: 1px solid var(--line);
   }
-  .plat-pill svg { width: 26px; height: 26px; flex: none; }
-  .plat-pill b { font-size: 16px; display: block; }
-  .plat-pill span { font-size: 12.5px; color: var(--txt-dim); }
-  .plat-pill.mac-pill { border-color: rgba(56,208,236,.4); background: rgba(56,208,236,.08); }
-  .plat-pill .new {
-    font-size: 11px; font-weight: 700; color: var(--accent-2);
-    border: 1px solid rgba(56,208,236,.5); border-radius: 5px; padding: 1px 7px;
-    margin-left: 8px; vertical-align: middle; letter-spacing: .5px;
+  .oss-page .repo svg { width: 30px; height: 30px; flex: none; }
+  .dl3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 26px; }
+  .dl3 .card {
+    padding: 26px 22px; border-radius: 20px; background: var(--card-2); border: 1px solid var(--line);
   }
-
-  /* ── 底部 ─────────────────────────── */
-  .foot {
-    margin-top: auto;
-    padding: 26px 56px 30px;
-    border-top: 1px solid var(--line);
-    display: flex; align-items: center; gap: 22px;
-    background: rgba(255,255,255,.02);
+  .dl3 .card .plat { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .dl3 .card .plat svg { width: 30px; height: 30px; flex: none; }
+  .dl3 .card .plat b { font-size: 21px; }
+  .dl3 .card p { font-size: 17px; color: var(--dim); line-height: 1.55; }
+  .dl3 .card.win { border-color: rgba(52,199,123,.4); }
+  .dl3 .card.mac { border-color: rgba(56,208,236,.45); }
+  .dl3 .card.src { border-color: rgba(91,140,255,.4); }
+  .pills { display: flex; gap: 16px; margin-top: 22px; }
+  .pill {
+    flex: 1; display: flex; align-items: center; gap: 14px;
+    padding: 18px 20px; border-radius: 16px; background: var(--card); border: 1px solid var(--line);
   }
-  .foot .fbrand { display: flex; align-items: center; gap: 12px; }
-  .foot .fbrand .logo { width: 34px; height: 34px; border-radius: 9px; }
-  .foot .fbrand b { font-size: 18px; }
-  .foot .fmeta { font-size: 13px; color: var(--txt-faint); line-height: 1.6; }
-  .foot .fmeta a { color: var(--accent-2); text-decoration: none; font-family: Consolas, Menlo, monospace; }
-  .foot .fcta {
-    margin-left: auto; text-align: center;
-    font-size: 15px; font-weight: 600; color: #fff;
+  .pill svg { width: 34px; height: 34px; flex: none; }
+  .pill b { font-size: 21px; display: block; }
+  .pill span { font-size: 15px; color: var(--dim); }
+  .pill.mac-pill { border-color: rgba(56,208,236,.4); background: rgba(56,208,236,.08); }
+  .pill .new { font-size: 13px; font-weight: 800; color: var(--accent-2); border: 1px solid rgba(56,208,236,.5); border-radius: 6px; padding: 2px 9px; margin-left: 6px; }
+  .bigcta {
+    margin-top: 40px; text-align: center;
     background: linear-gradient(135deg, var(--accent), #4a6fe8);
-    padding: 12px 26px; border-radius: 12px;
-    box-shadow: 0 8px 26px rgba(91,140,255,.45);
+    border-radius: 20px; padding: 30px 24px; box-shadow: 0 14px 40px rgba(91,140,255,.5);
   }
-  .foot .fcta span { display: block; font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,.8); margin-top: 3px; }
+  .bigcta b { font-size: 34px; font-weight: 800; color: #fff; display: block; }
+  .bigcta span { font-size: 19px; color: rgba(255,255,255,.85); margin-top: 8px; display: block; }
 </style>
 </head>
 <body>
-<div class="page">
 
-  <!-- 顶栏 -->
-  <div class="topbar">
-    <div class="logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/>
-      </svg>
-    </div>
-    <div class="brand"><b>PureDesk</b><span>轻量 · 纯净 · 本地 桌面收纳</span></div>
+<!-- ════════════ Slide 1 · 封面 ════════════ -->
+<div class="slide cover">
+  <div class="s-top">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
+    <div class="brand">PureDesk</div>
     <div class="vbadge">v0.4.0</div>
   </div>
 
-  <!-- Hero -->
-  <div class="hero">
-    <h1>桌面文件，<em>一盒收好</em><br>关了软件也不丢</h1>
-    <p>把桌面图标拖进彩色的「收纳盒」，文件真实归位到桌面的普通文件夹——资源管理器随时可用，盒子只是它们的漂亮入口。一键整理、自动收纳、随时撤销，全程无账号、无广告、不联网。</p>
-    <div class="tags">
-      <span class="tag"><i class="dot"></i>单进程 ~10MB 内存</span>
-      <span class="tag"><i class="dot"></i>纯本地 · 零遥测</span>
-      <span class="tag hot"><i class="dot" style="background:var(--accent-2);box-shadow:0 0 8px var(--accent-2)"></i>GitHub 开源 · MIT</span>
-      <span class="tag hot"><i class="dot" style="background:var(--accent-2);box-shadow:0 0 8px var(--accent-2)"></i>Windows + macOS</span>
+  <div style="margin-top:auto">
+    <div class="lead">轻量 · 纯净 · 本地</div>
+    <h1>桌面乱糟糟？<br><em>一盒收好。</em></h1>
+    <div class="sub">拖进彩色收纳盒，文件真实归位；关了软件也不丢，资源管理器随时可用。</div>
+    <div class="chips">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>桌面收纳盒</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>一键整理</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h12a5 5 0 010 10H9"/><path d="M8 12L4 16l4 4"/></svg>随时还原</span>
+      <span class="chip hl"><svg viewBox="0 0 16 16" fill="#38d0ec"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.95-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.94-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>开源 · 免费</span>
+    </div>
+    <div class="cta">
+      <span class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>免费下载</span>
+      <span class="gh">github.com/CDThings/puredesk</span>
     </div>
   </div>
 
-  <!-- 截图（主面板 + 整理后桌面） -->
-  <div class="shots">
-    <div class="shot">
-      <img src="screenshot-main.png" alt="PureDesk 主面板">
-      <div class="shot-cap"><b>主面板</b> 待整理 / 已收纳 一览，一键整理</div>
-    </div>
-    <div class="shot">
-      <img src="screenshot-organized.jpg" alt="整理后的桌面">
-      <div class="shot-cap"><b>整理后</b> 文件归盒，桌面只留收纳盒</div>
-    </div>
+  <div class="s-foot">
+    <span class="handle"><em>@PureDesk</em> · 桌面收纳</span>
+    <span class="ghlink">github.com/CDThings/puredesk</span>
   </div>
-
-  <!-- 功能 -->
-  <div class="sec">
-    <div class="sec-head"><span class="no">01</span><h2>核心功能</h2><em>收纳 = 移动文件，一切可还原</em></div>
-    <div class="feats">
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
-        <div><b>桌面收纳盒</b><p>每个分组一个半透明小窗，钉在桌面层（图标之上、所有窗口之下），可拖动、可拖文件进来。</p></div>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg></div>
-        <div><b>一键 / 自动整理</b><p>按扩展名规则把桌面文件自动归位；监听新文件静默收纳，8 秒保护期绝不搬走正在写入的文件。</p></div>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h12a5 5 0 010 10H9"/><path d="M8 12L4 16l4 4"/><path d="M21 8h-4"/></svg></div>
-        <div><b>撤销 &amp; 全部还原</b><p>整理反悔一键搬回原位（最近 50 批）；「全部还原」把所有盒子内容放回桌面，删除只走回收站。</p></div>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
-        <div><b>月台状态胶囊</b><p>屏幕顶部常驻轻胶囊：平时只显示「已收纳 / 待整理」计数，悬停展开明细与快捷操作。</p></div>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
-        <div><b>自愈与防护</b><p>启动自动清理嵌套目录、拒绝自环移动、隔离软链接；OneDrive 重定向、低权限环境启动即给修复指引。</p></div>
-      </div>
-      <div class="feat">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z"/><path d="M4 11h16"/><path d="M8 4v3M16 4v3"/></svg></div>
-        <div><b>自定义盒子 &amp; 规则</b><p>任意建盒命名配色（工作 / 开发 / 娱乐…），内置 8 类扩展名规则与通配排除，全部一个 JSON 可视化配置。</p></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 开源 & 下载（重点） -->
-  <div class="oss">
-    <div class="sec-head" style="margin-bottom:0"><span class="no" style="border-color:rgba(56,208,236,.5);background:rgba(56,208,236,.12);color:var(--accent-2)">02</span><h2>开源 · 可下载 · 双平台</h2></div>
-    <div class="oss-head" style="margin-top:22px">
-      <div class="gh">
-        <svg viewBox="0 0 16 16" fill="#171b22"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.95-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.94-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-      </div>
-      <h3>GitHub 开源项目 <span>· 免费下载</span></h3>
-      <div class="mit">MIT License</div>
-    </div>
-    <div class="repo-line">https://github.com/CDThings/puredesk</div>
-    <p class="desc">代码完全公开，可自由使用、修改、商用。每次发布自动生成安装包与 SHA256 校验和（Release 页可核对哈希），Windows / macOS 安装包由 CI 双平台流水线构建。</p>
-
-    <div class="dl">
-      <div class="dl-card win">
-        <div class="plat">
-          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".9"/><rect x="13" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".65"/><rect x="3" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".65"/><rect x="13" y="13" width="8" height="8" rx="1" fill="#34c77b"/></svg>
-          <b>Windows 10 / 11</b>
-        </div>
-        <p>安装包（含开始菜单与卸载器）或便携 zip，解压即用<b>PureDesk_0.4.0_x64-setup.exe<br>PureDesk_v0.4.0_x64_portable.zip</b></p>
-      </div>
-      <div class="dl-card mac">
-        <div class="plat">
-          <svg viewBox="0 0 24 24"><path d="M17.05 20.55c.98-.95 2.09-2.4 2.97-4.39.9-2.07 1.29-4.05 1.1-5.75-1 .05-2.24.67-3.04 1.55-.75.82-1.44 2.12-1.33 3.94 1.24.09 2.49-.72 3.22-1.6-.26 1.7-.64 3.37-1.55 4.85-.5.8-1.34 1.87-2.45 2.63-.6-.33-1.55-.63-2.49-.57-1.06.06-2.12.41-3.22.37-.99-.04-2.15-.61-2.95-1.18-1.4-1.03-2.56-2.48-2.56-4.1 0-1.23.66-2.03 1.3-2.92 1.05-1.47 2.32-2.84 3.85-2.87.97-.02 2.02.66 2.99.61.55-.02.87-.33 1.62-.32-.14-.7-.5-1.46-.92-2.11-.68-1.05-1.55-1.6-2.4-1.61-.8-.01-1.83.26-2.56.59-2.2.96-3.56 2.71-4.4 4.3-.85 1.63-1.45 3.5-1.15 5.13.33 1.75 1.42 3.25 2.7 4.15 1.1.78 2.23 1.05 3.05 1.1.59.04.92-.06 1.74-.11.46-.03.95-.18 1.76-.15.84.03 1.78.26 2.56.36.47.06.89.4 1.3.76z" fill="#38d0ec"/></svg>
-          <b>macOS</b>
-        </div>
-        <p>Apple Silicon 原生 DMG（Intel 可经 Rosetta 运行），拖进「应用程序」即用<b>PureDesk_0.4.0_aarch64.dmg</b></p>
-      </div>
-      <div class="dl-card src">
-        <div class="plat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3"/><path d="M16 9l4 3-4 3"/><path d="M13 5l-2 14"/></svg>
-          <b>源码构建</b>
-        </div>
-        <p>Rust + Tauri 2 + 原生 TypeScript，两条命令出产物，贡献即 PR<b>git clone … &amp;&amp; npm install<br>npm run tauri build</b></p>
-      </div>
-    </div>
-
-    <div class="dl-note">
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="#5d6a7e" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4z"/><path d="M9.5 12l2 2 3.5-3.5"/></svg>Release 附 SHA256SUMS，可自核哈希</span>
-      <span><svg viewBox="0 0 24 24" fill="none" stroke="#5d6a7e" stroke-width="2" stroke-linecap="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0z"/><circle cx="12" cy="10" r="3"/></svg>Windows SmartScreen / macOS 未签名提示点「仍要运行 / 仍要打开」即可</span>
-    </div>
-
-    <div class="plats">
-      <div class="plat-pill">
-        <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1" fill="#34c77b"/><rect x="13" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".7"/><rect x="3" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".7"/><rect x="13" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".4"/></svg>
-        <div><b>Windows 10 / 11</b><span>收纳盒置底钉桌面 · OLE 系统级拖放 · 托盘 / 全局热键</span></div>
-      </div>
-      <div class="plat-pill mac-pill">
-        <svg viewBox="0 0 24 24"><path d="M17.05 20.55c.98-.95 2.09-2.4 2.97-4.39.9-2.07 1.29-4.05 1.1-5.75-1 .05-2.24.67-3.04 1.55-.75.82-1.44 2.12-1.33 3.94 1.24.09 2.49-.72 3.22-1.6-.26 1.7-.64 3.37-1.55 4.85-.5.8-1.34 1.87-2.45 2.63-.6-.33-1.55-.63-2.49-.57-1.06.06-2.12.41-3.22.37-.99-.04-2.15-.61-2.95-1.18-1.4-1.03-2.56-2.48-2.56-4.1 0-1.23.66-2.03 1.3-2.92 1.05-1.47 2.32-2.84 3.85-2.87.97-.02 2.02.66 2.99.61.55-.02.87-.33 1.62-.32-.14-.7-.5-1.46-.92-2.11-.68-1.05-1.55-1.6-2.4-1.61-.8-.01-1.83.26-2.56.59-2.2.96-3.56 2.71-4.4 4.3-.85 1.63-1.45 3.5-1.15 5.13.33 1.75 1.42 3.25 2.7 4.15 1.1.78 2.23 1.05 3.05 1.1.59.04.92-.06 1.74-.11.46-.03.95-.18 1.76-.15.84.03 1.78.26 2.56.36.47.06.89.4 1.3.76z" fill="#38d0ec"/></svg>
-        <div><b>macOS（Intel &amp; Apple Silicon）<span class="new">v0.4.0 新增</span></b><span>同一套引擎：收纳盒 / 月台 / 撤销还原全平台可用</span></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 底部 -->
-  <div class="foot">
-    <div class="fbrand">
-      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
-      <b>PureDesk</b>
-    </div>
-    <div class="fmeta">Rust + Tauri 2 · 原生 TypeScript · 单进程 ~10MB<br>
-      开源地址 <a>github.com/CDThings/puredesk</a> · 安装包见 Releases 页</div>
-    <div class="fcta">立即免费下载<span>Windows · macOS · 源码</span></div>
-  </div>
-
 </div>
+
+<!-- ════════════ Slide 2 · 核心功能 ════════════ -->
+<div class="slide feat-page">
+  <div class="s-top">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
+    <div class="brand">PureDesk</div>
+    <div class="vbadge">核心功能</div>
+  </div>
+
+  <div class="head">
+    <span class="kicker">Why PureDesk</span>
+    <h2>把桌面，<em>理成自己想要的样子</em></h2>
+  </div>
+
+  <div class="fgrid">
+    <div class="fcard">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+      <div><b>桌面收纳盒</b><p>每个分组一个半透明小窗，钉在桌面层，可拖动、可拖文件进来。</p></div>
+    </div>
+    <div class="fcard">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg></div>
+      <div><b>一键 / 自动整理</b><p>按扩展名规则自动归位；新文件静默收纳，保护期绝不搬走正在写的文件。</p></div>
+    </div>
+    <div class="fcard">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h12a5 5 0 010 10H9"/><path d="M8 12L4 16l4 4"/><path d="M21 8h-4"/></svg></div>
+      <div><b>撤销 &amp; 全部还原</b><p>整理反悔一键搬回原位；「全部还原」把所有内容放回桌面，删除只走回收站。</p></div>
+    </div>
+    <div class="fcard">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div>
+      <div><b>月台状态胶囊</b><p>屏幕顶部常驻轻胶囊：平时只显示计数，悬停展开明细与快捷操作。</p></div>
+    </div>
+  </div>
+
+  <div class="s-foot">
+    <span class="handle"><em>@PureDesk</em> · 开源免费 · 纯本地零遥测</span>
+    <span class="ghlink">github.com/CDThings/puredesk</span>
+  </div>
+</div>
+
+<!-- ════════════ Slide 3 · 前后对比 ════════════ -->
+<div class="slide cmp">
+  <div class="s-top">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
+    <div class="brand">PureDesk</div>
+    <div class="vbadge">before / after</div>
+  </div>
+
+  <div class="head" style="margin-top:auto">
+    <span class="kicker" style="justify-content:center">真实效果</span>
+    <h2>整理后，桌面<em>只留收纳盒</em></h2>
+  </div>
+
+  <div class="cmp-row" style="margin-top:30px">
+    <div class="cmp-img cmp-after" style="height:auto">
+      <span class="cmp-tag" style="background:rgba(52,199,123,.18);border:1px solid rgba(52,199,123,.5);color:var(--green)"><i class="dot" style="background:var(--green);box-shadow:0 0 10px var(--green)"></i>桌面 · 文件已归入盒 / 月台</span>
+      <img src="screenshot-organized.jpg" alt="整理后的桌面">
+    </div>
+    <div class="cmp-img" style="margin-top:24px;height:auto">
+      <span class="cmp-tag" style="background:rgba(56,208,236,.18);border:1px solid rgba(56,208,236,.5);color:var(--accent-2)"><i class="dot" style="background:var(--accent-2);box-shadow:0 0 10px var(--accent-2)"></i>主面板 · 待整理 / 已收纳 一览</span>
+      <img src="screenshot-main.png" alt="PureDesk 主面板">
+    </div>
+  </div>
+
+  <div class="say">文件真实归位到桌面普通文件夹，<em>资源管理器随时可用</em>。</div>
+
+  <div class="s-foot">
+    <span class="handle"><em>@PureDesk</em> · 收纳 = 移动文件，一切可还原</span>
+    <span class="ghlink">github.com/CDThings/puredesk</span>
+  </div>
+</div>
+
+<!-- ════════════ Slide 4 · 开源 / 下载 / 双平台 ════════════ -->
+<div class="slide oss-page">
+  <div class="s-top">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8L12 13 3 8"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
+    <div class="brand">PureDesk</div>
+    <div class="vbadge">GitHub 开源</div>
+  </div>
+
+  <div class="head" style="margin-top:auto">
+    <span class="kicker">Get it</span>
+    <h2>开源 · 免费 · <em>可下载</em></h2>
+    <div class="repo">
+      <svg viewBox="0 0 16 16" fill="#38d0ec"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.95-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.94-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      github.com/CDThings/puredesk
+    </div>
+  </div>
+
+  <div class="dl3" style="margin-top:26px">
+    <div class="card win">
+      <div class="plat"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".9"/><rect x="13" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".65"/><rect x="3" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".65"/><rect x="13" y="13" width="8" height="8" rx="1" fill="#34c77b"/></svg><b>Windows</b></div>
+      <p>安装包 / 便携 zip，解压即用</p>
+    </div>
+    <div class="card mac">
+      <div class="plat"><svg viewBox="0 0 24 24"><path d="M17.05 20.55c.98-.95 2.09-2.4 2.97-4.39.9-2.07 1.29-4.05 1.1-5.75-1 .05-2.24.67-3.04 1.55-.75.82-1.44 2.12-1.33 3.94 1.24.09 2.49-.72 3.22-1.6-.26 1.7-.64 3.37-1.55 4.85-.5.8-1.34 1.87-2.45 2.63-.6-.33-1.55-.63-2.49-.57-1.06.06-2.12.41-3.22.37-.99-.04-2.15-.61-2.95-1.18-1.4-1.03-2.56-2.48-2.56-4.1 0-1.23.66-2.03 1.3-2.92 1.05-1.47 2.32-2.84 3.85-2.87.97-.02 2.02.66 2.99.61.55-.02.87-.33 1.62-.32-.14-.7-.5-1.46-.92-2.11-.68-1.05-1.55-1.6-2.4-1.61-.8-.01-1.83.26-2.56.59-2.2.96-3.56 2.71-4.4 4.3-.85 1.63-1.45 3.5-1.15 5.13.33 1.75 1.42 3.25 2.7 4.15 1.1.78 2.23 1.05 3.05 1.1.59.04.92-.06 1.74-.11.46-.03.95-.18 1.76-.15.84.03 1.78.26 2.56.36.47.06.89.4 1.3.76z" fill="#38d0ec"/></svg><b>macOS</b></div>
+      <p>Apple Silicon 原生 DMG，拖进「应用程序」即用</p>
+    </div>
+    <div class="card src">
+      <div class="plat"><svg viewBox="0 0 24 24" fill="none" stroke="#8fb3ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3"/><path d="M16 9l4 3-4 3"/><path d="M13 5l-2 14"/></svg><b>源码</b></div>
+      <p>Rust + Tauri 2，贡献即 PR</p>
+    </div>
+  </div>
+
+  <div class="pills">
+    <div class="pill">
+      <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="1" fill="#34c77b"/><rect x="13" y="3" width="8" height="8" rx="1" fill="#34c77b" opacity=".7"/><rect x="3" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".7"/><rect x="13" y="13" width="8" height="8" rx="1" fill="#34c77b" opacity=".4"/></svg>
+      <div><b>Windows 10 / 11</b><span>收纳盒置底 · 系统级拖放 · 托盘热键</span></div>
+    </div>
+    <div class="pill mac-pill">
+      <svg viewBox="0 0 24 24"><path d="M17.05 20.55c.98-.95 2.09-2.4 2.97-4.39.9-2.07 1.29-4.05 1.1-5.75-1 .05-2.24.67-3.04 1.55-.75.82-1.44 2.12-1.33 3.94 1.24.09 2.49-.72 3.22-1.6-.26 1.7-.64 3.37-1.55 4.85-.5.8-1.34 1.87-2.45 2.63-.6-.33-1.55-.63-2.49-.57-1.06.06-2.12.41-3.22.37-.99-.04-2.15-.61-2.95-1.18-1.4-1.03-2.56-2.48-2.56-4.1 0-1.23.66-2.03 1.3-2.92 1.05-1.47 2.32-2.84 3.85-2.87.97-.02 2.02.66 2.99.61.55-.02.87-.33 1.62-.32-.14-.7-.5-1.46-.92-2.11-.68-1.05-1.55-1.6-2.4-1.61-.8-.01-1.83.26-2.56.59-2.2.96-3.56 2.71-4.4 4.3-.85 1.63-1.45 3.5-1.15 5.13.33 1.75 1.42 3.25 2.7 4.15 1.1.78 2.23 1.05 3.05 1.1.59.04.92-.06 1.74-.11.46-.03.95-.18 1.76-.15.84.03 1.78.26 2.56.36.47.06.89.4 1.3.76z" fill="#38d0ec"/></svg>
+      <div><b>macOS<span class="new">新增</span></b><span>同一套引擎，收纳盒 / 月台全平台可用</span></div>
+    </div>
+  </div>
+
+  <div class="bigcta">
+    <b>到 Releases 页，免费下载</b>
+    <span>Windows 安装包 · macOS DMG · 源码，附 SHA256 可核对</span>
+  </div>
+
+  <div class="s-foot">
+    <span class="handle"><em>@PureDesk</em> · 代码完全公开 · MIT 协议</span>
+    <span class="ghlink">github.com/CDThings/puredesk</span>
+  </div>
+</div>
+
 </body>
 </html>
