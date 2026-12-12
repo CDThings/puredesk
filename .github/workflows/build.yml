@@ -42,8 +42,8 @@ jobs:
         env:
           # 无签名证书时跳过签名步骤
           TAURI_SIGNING_PRIVATE_KEY: ""
-        run: |
-          npx tauri build --config '{"bundle":{"targets":["nsis"]}}' || echo "bundle skipped"
+        working-directory: src-tauri
+        run: npx tauri build
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
