@@ -4,7 +4,7 @@
   <a href="https://github.com/CDThings/puredesk/releases/latest"><img src="https://img.shields.io/github/v/release/CDThings/puredesk?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=5b8cff" alt="Release"></a>
   <a href="https://github.com/CDThings/puredesk/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/CDThings/puredesk/build.yml?branch=main&label=CI" alt="CI"></a>
   <a href="https://github.com/CDThings/puredesk/releases"><img src="https://img.shields.io/github/downloads/CDThings/puredesk/total?label=%E4%B8%8B%E8%BD%BD&color=38d0ec" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4" alt="Platform">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20macOS-0078d4" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/CDThings/puredesk" alt="License"></a>
 </p>
 
@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <b>轻量、纯净、本地的 Windows 桌面整理工具</b><br>
-  Tauri 2 (Rust) + 原生 TypeScript · 无广告 · 无账号 · 无联网 · 单进程 ~10MB 内存
+  <b>轻量、纯净、本地的桌面整理工具</b><br>
+  Windows 10/11 · macOS · Tauri 2 (Rust) + 原生 TypeScript · 无广告 · 无账号 · 无联网 · 单进程 ~10MB 内存
 </p>
 
 ---
@@ -43,7 +43,7 @@
 | ↩️ **还原到桌面** | 盒内文件右键还原；主面板「全部还原」一键把所有盒子内容放回桌面；自动绕过自动整理 6 秒防止被搬回 |
 | ⏪ **撤销上次整理** | 每次收纳移动记入移动日志（moves.jsonl，保留最近 50 批），一键反向搬回原位；原位被占用时自动改名放回，绝不覆盖 |
 | 🩹 **自愈与防护** | 启动时自动清理「目录被搬进自身子树」产生的嵌套骨架（历史事故自愈）；移动前硬性拒绝自环目标；junction/软链接一律不参与扫描、整理与复制，杜绝成环路径；复制内置 128 层保险丝 |
-| 🛡 **环境自检** | 低完整性令牌、桌面被 OneDrive/网盘重定向等高危环境启动即给出明确指引横幅 |
+| 🛡 **环境自检** | 低完整性令牌、桌面被 OneDrive/网盘重定向等高危环境启动即给出明确指引横幅；新增**死代理诊断**（进程环境残留 `HTTP(S)_PROXY` 且端口无监听时主面板提示并给修复指引，本软件自身纯本地、功能不受影响） |
 | 🚫 **排除规则** | 每行一条、支持 `*` `?` 通配；内置下载临时文件排除 |
 | 🔍 **快速搜索** | 主面板搜索桌面与所有盒子内容 |
 | 📌 **托盘常驻** | 关闭行为可选：最小化到托盘 / 结束进程；全局快捷键 `Ctrl+Alt+G` 一键整理、`Ctrl+Alt+D` 显示/隐藏 |
@@ -70,8 +70,9 @@
 ### 方式一：下载安装包（推荐，普通用户）
 
 1. 打开 [GitHub Releases](../../releases/latest) 页面；
-2. 下载 `PureDesk_vX.Y.Z_x64-setup.exe`（安装版，带开始菜单与卸载器）或 `PureDesk_vX.Y.Z_x64_portable.zip`（便携版，解压即用）；
-3. 安装包若遇 SmartScreen 提示「Windows 已保护你的电脑」：点 **更多信息 → 仍要运行**（应用未做付费代码签名，属正常提示；发布页附有 `SHA256SUMS.txt` 可自行核对哈希）。
+2. **Windows**：下载 `PureDesk_vX.Y.Z_x64-setup.exe`（安装版，带开始菜单与卸载器）或 `PureDesk_vX.Y.Z_x64_portable.zip`（便携版，解压即用）；
+   **macOS**：下载 `PureDesk_X.Y.Z_aarch64.dmg` / `PureDesk_X.Y.Z_x86_64.dmg`（或 `.app`），拖进「应用程序」即可（未签名，首次打开在系统设置 → 隐私与安全性里点「仍要打开」）；
+3. 安装包若遇 SmartScreen（Windows）提示「Windows 已保护你的电脑」：点 **更多信息 → 仍要运行**（应用未做付费代码签名，属正常提示；发布页附有 `SHA256SUMS.txt` 可自行核对哈希）。
 
 ### 方式二：包管理器（规划中）
 
@@ -84,11 +85,14 @@
 git clone https://github.com/CDThings/puredesk.git puredesk
 cd puredesk
 npm install
+# Windows：
 npm run tauri build          # 产物: src-tauri/target/release/puredesk.exe (+ NSIS 安装包)
+# macOS：
+npm run tauri build -- --target app   # 产物: src-tauri/target/release/bundle/macos/PureDesk.app（DMG 加 --target dmg）
 ```
 
-> Windows 10 1809+ / Windows 11，需要 Node 18+ 与 Rust stable（MSVC）。
-> 若本机没有 WebView2 Runtime，安装包/单文件会提示用微软在线引导程序安装（`webviewInstallMode: downloadBootstrapper`）。
+> Windows 10 1809+ / Windows 11：需要 Node 18+ 与 Rust stable（MSVC）。若本机没有 WebView2 Runtime，安装包/单文件会提示用微软在线引导程序安装（`webviewInstallMode: downloadBootstrapper`）。
+> macOS（Intel / Apple Silicon）：需要 Node 18+、Rust stable 与 Xcode Command Line Tools（`xcode-select --install`）；系统自带 WebKit，无需额外运行时。
 
 **给 Windows 上的贡献者**：在低完整性令牌环境（例如某些沙箱/IDE 终端）里构建出的 exe 会被打上
 `Low Mandatory Level` 标签，启动后写不了桌面。修复：管理员或普通 PowerShell 执行
@@ -208,11 +212,14 @@ PureDesk 是纯本地收纳软件，自身不发网络请求；该提示只是�
 **Q: 杀毒软件报毒？**
 未签名应用的常见误报，加入白名单即可。欢迎在 Release 页核对 SHA-256。
 
+**Q: 在 macOS 上能用吗？**
+可以（v0.4.0 起）。功能与 Windows 一致：收纳盒窗口在桌面层置底、一键整理、自动整理、撤销/还原、月台胶囊均正常；平台差异已 `#[cfg]` 门控。已知限制：① 未做付费代码签名，首次运行需「右键 → 打开」或系统设置放行；② 桌面隐藏属性用 `chflags hidden`（Finder 隐藏机制），行为与 Windows 略有差异；③ 开箱无 OLE 系统级拖放（Windows 专属能力），用盒内右键/拖拽即可。构建：`npm run tauri build -- --target app`。
+
 ## 🛠 技术栈
 
-- **Rust + Tauri 2**：多窗口、托盘、全局快捷键、文件监听（notify）、Shell 图标提取、自建 OLE 拖放目标
+- **Rust + Tauri 2**：多窗口、托盘、全局快捷键、文件监听（notify）、Shell 图标提取、自建 OLE 拖放目标；Windows/macOS 双平台（平台差异全部 `#[cfg]` 门控）
 - **原生 TypeScript**：无框架，主面板与收纳盒共用一个 bundle（js ≈ 16KB gzip / css ≈ 4KB gzip）
-- 配置：单个 JSON 文件（`%APPDATA%\com.puredesk.app\config.json`，便携模式可用 `PUREDESK_CONFIG` 重定向）
+- 配置：单个 JSON 文件（Windows `%APPDATA%\com.puredesk.app\config.json`，macOS `~/Library/Application Support/com.puredesk.app/config.json`，便携模式可用 `PUREDESK_CONFIG` 重定向）
 
 ```
 src-tauri/src/
@@ -313,7 +320,12 @@ npm run build
 
 > 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)；每次发布（含安装包与校验和）见 [Releases](https://github.com/CDThings/puredesk/releases)。
 
-- **v0.3.1**（当前）
+- **v0.4.0**（当前）
+  - 新增 **macOS 支持**：收纳盒置底、一键/自动整理、撤销还原、月台全平台可用；CI 新增 macOS 任务产出 DMG，双平台（Windows + macOS）发布
+  - 默认收纳目录改名 `桌面\纯净桌面\收纳月台`（原 `桌面整理\收纳盒`），老用户升级自动迁移
+  - 僵尸 WebView2 启动自愈（根治「资源在使用中」）+ 数据目录降级自检
+  - 代理环境变量健壮性审计（「死代理」事故复盘：启动自检 + 死代理诊断横幅 + 子进程统一不继承代理变量）
+- **v0.3.1**
   - 创意池新增 3 条（单文件稍后整理 / CLI 无头接口 / 轻量标签系统）；纯文档发版，代码与 0.3.0 一致
 - **v0.3.0**
   - 新增「🚉 月台」：屏幕顶部常驻状态胶囊——收起态计数徽章、悬停展开明细与快捷操作（一键整理/撤销/全部还原/打开收纳夹）、整理活动动画（设置页可开关，托盘可显隐）

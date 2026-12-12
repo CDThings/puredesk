@@ -3,6 +3,19 @@
 PureDesk 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 完整版本发布（含安装包下载与 SHA256 校验）见 [GitHub Releases](https://github.com/CDThings/puredesk/releases)。
 
+## [0.4.0] —— 2026-12-12
+
+### 新增
+- **🍎 macOS 支持**：收纳盒置底（桌面层）、一键/自动整理、撤销/还原、月台胶囊全平台可用；平台差异 `#[cfg]` 门控（`windows-sys` 全部隔离在 Windows 目标下，`droptarget` 整模块 Windows 专属）。CI `build.yml` 新增 `build-macos` 任务（test + release + 未签名 app/dmg + 产物上传）；`tauri.conf.json` 图标列表补入 `icon.icns`
+- **默认收纳目录改名** `桌面\纯净桌面\收纳月台`（原 `桌面\桌面整理\收纳盒`）：老用户升级一次性迁移（rename 优先、同名冲突降级合并、幂等），迁移完成打 `migratedStorageRename` 标记
+- **僵尸 WebView2 启动自愈**：`kill_stale_webview2` 按命令行含 `puredesk` 识别孤儿 `msedgewebview2`，根治 0x800700AA「资源在使用中」导致的 12 次重试全败
+- **代理环境变量健壮性审计**（「死代理」事故复盘）：`proxy.rs` 启动自检读入 `HTTP(S)_PROXY` 系变量，清洗首尾空白、协议限 http/https（其他协议记诊断不 panic）、2s TCP 可达性探测；不可达时记录降级诊断（不瘫痪，纯本地收纳不受影响）；主面板新增死代理诊断横幅 + 修复指引；**所有子进程统一 `strip_proxy_env`**（陈旧死代理不向外传播）
+
+### 变更
+- 运行自检增强：`get_runtime_info` 新增 `webviewDirPrimary`（数据目录是否已降级）与 `proxyAudit` 字段
+- 版本号 0.3.1 → 0.4.0（新增 macOS 平台 + 月台增强 + 代理审计，语义化版本 minor 升位）
+- 单元测试增至 36 项（新增迁移 ×2、代理审计 ×6 等）
+
 ## [Unreleased] —— 下一版本计划
 
 ### 计划新增

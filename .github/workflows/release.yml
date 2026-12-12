@@ -1,6 +1,7 @@
 name: release
 
-# 推送 v* 标签时：构建 NSIS 安装包 + 便携版 zip，自动创建 GitHub Release 并上传产物。
+# 推送 v* 标签时：Windows（NSIS + 便携 zip）与 macOS（.app + DMG）双平台构建，
+# 合并产物 + SHA256SUMS 后自动创建 GitHub Release。
 # 前置条件（一次性）：
 #   1) 仓库 Settings → Actions → General → Workflow permissions 选 "Read and write permissions"
 #   2)（可选，更新用）生成签名密钥对：
@@ -13,10 +14,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-release:
+  build-windows:
     runs-on: windows-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,24 +51,118 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build
 
-      - name: Make portable zip + checksums
+      - name: Make portable zip
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item src-tauri/target/release/puredesk.exe dist/
           Compress-Archive -Path dist/puredesk.exe -DestinationPath PureDesk_${{ github.ref_name }}_x64_portable.zip -Force
-          $files = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe, PureDesk_${{ github.ref_name }}_x64_portable.zip
-          foreach ($f in $files) {
-            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-            "$h  $($f.Name)" | Out-File -Append SHA256SUMS.txt -Encoding ascii
-          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: puredesk-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            PureDesk_${{ github.ref_name }}_x64_portable.zip
+          if-no-files-found: error
+
+  build-macos:
+    # 双架构：macos-13 = Intel (x86_64)，macos-latest = Apple Silicon (aarch64)。
+    # Tauri 按 runner 宿主架构产出对应 DMG（文件名自动带架构后缀）。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runs-on: macos-13, arch: x86_64 }
+          - { runs-on: macos-latest, arch: aarch64 }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Type check + build frontend
+        run: npm run build
+
+      - name: Rust unit tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build .app + DMG (unsigned, ${{ matrix.arch }})
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ""
+        working-directory: src-tauri
+        run: npx tauri build --config '{"bundle":{"targets":["app","dmg"]}}' || echo "bundle skipped"
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: puredesk-macos-${{ matrix.arch }}
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  create-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: puredesk-*
+          merge-multiple: false
+
+      - name: Compute SHA256SUMS
+        shell: bash
+        run: |
+          cd artifacts
+          : > SHA256SUMS.txt
+          # Windows NSIS + 便携 zip
+          sha256sum puredesk-windows/*.exe puredesk-windows/*.zip 2>/dev/null | while read -r sum name; do
+            echo "$sum  $(basename "$name")" >> SHA256SUMS.txt
+          done
+          # macOS DMG（双架构：x86_64 + aarch64）
+          find puredesk-macos-* -name '*.dmg' 2>/dev/null | while read -r f; do
+            echo "$(sha256sum "$f" | awk '{print $1}')  $(basename "$f")" >> SHA256SUMS.txt
+          done
+          sort -o SHA256SUMS.txt SHA256SUMS.txt
+          echo "=== SHA256SUMS.txt ==="; cat SHA256SUMS.txt
+
+      - name: Collect release files
+        shell: bash
+        run: |
+          mkdir -p release-files
+          cp artifacts/puredesk-windows/*.exe artifacts/puredesk-windows/*.zip release-files/ 2>/dev/null || true
+          find artifacts/puredesk-macos-* -name '*.dmg' 2>/dev/null -exec cp {} release-files/ \;
+          cp artifacts/SHA256SUMS.txt release-files/
+          echo "=== release-files ==="; ls -la release-files/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          draft: false
+          prerelease: false
+          generate_release_notes: false
           body_path: RELEASE_NOTES.md
-          generate_release_notes: true
           files: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            PureDesk_${{ github.ref_name }}_x64_portable.zip
-            SHA256SUMS.txt
+            release-files/**
