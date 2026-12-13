@@ -45,7 +45,43 @@
     display: flex; flex-direction: column;
     border-radius: 28px;
     box-shadow: 0 30px 80px rgba(0,0,0,.55);
+    scroll-margin-top: 64px;
   }
+
+  /* 顶部工具条：翻页 + 预览/截图 切换。不属于任何 .slide，永远不进入截图 */
+  #ui {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 22px;
+    background: rgba(5,7,11,.88); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  #ui .grp { display: flex; align-items: center; gap: 9px; }
+  #ui .lbl { font-size: 13px; color: var(--faint); }
+  #ui button {
+    font: inherit; cursor: pointer; color: var(--txt);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 14px; font-size: 14px; font-weight: 600;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #ui button:hover { border-color: var(--accent); }
+  #ui button.on { background: linear-gradient(135deg, var(--accent), #4a6fe8); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(91,140,255,.45); }
+  #ui .jump { display: inline-flex; gap: 7px; }
+  #ui .jump button { min-width: 40px; }
+  #ui .spacer { flex: 1; }
+  #ui .tag { font-size: 12px; color: var(--faint); font-family: Consolas, Menlo, monospace; }
+  #hint {
+    position: sticky; top: 58px; z-index: 49;
+    padding: 11px 22px; font-size: 13px; color: var(--dim);
+    background: rgba(5,7,11,.94); border-bottom: 1px solid var(--line);
+    display: none;
+  }
+  #hint code { color: var(--accent-2); font-family: Consolas, Menlo, monospace; }
+  body[data-mode="one2one"] #hint { display: block; }
+
+  /* 窗口自适应：fit 模式下每张 slide 等比缩放到窗口宽度；one2one 为真实 1080×1920 */
+  body[data-mode="fit"] .slide { zoom: var(--fit, 1); }
+  body[data-mode="one2one"] .slide { zoom: 1; }
 
   /* ── 统一页眉 / 页脚（发圈水印位） ── */
   .s-top {
@@ -201,7 +237,24 @@
   .bigcta span { font-size: 19px; color: rgba(255,255,255,.85); margin-top: 8px; display: block; }
 </style>
 </head>
-<body>
+<body data-mode="fit">
+
+<!-- 发圈图工具条（不进入截图，永远置顶；切 1:1 后用 Ctrl/Cmd+P 打印为 PDF 逐张导出） -->
+<div id="ui">
+  <div class="grp">
+    <span class="lbl">发圈图 · 9:16</span>
+    <span class="jump">
+      <button data-s="0" class="on">1</button><button data-s="1">2</button><button data-s="2">3</button><button data-s="3">4</button>
+    </span>
+  </div>
+  <div class="grp">
+    <button id="fitBtn" class="on">窗口适配</button>
+    <button id="one2oneBtn">1:1 原图</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="tag">1080×1920 · github.com/CDThings/puredesk</span>
+</div>
+<div id="hint">已切到 <code>1:1 原图</code>。导出高清图：按 <code>Ctrl/Cmd + P</code> 打印为 PDF，横向、无边距、缩放 100%，每个 .slide 即一张 9:16，可逐张另存为 PNG。</div>
 
 <!-- ════════════ Slide 1 · 封面 ════════════ -->
 <div class="slide cover">
@@ -357,5 +410,66 @@
   </div>
 </div>
 
+<script>
+(function () {
+  var body = document.body;
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var fitBtn = document.getElementById('fitBtn');
+  var one2oneBtn = document.getElementById('one2oneBtn');
+  var jumpBtns = Array.prototype.slice.call(document.querySelectorAll('#ui .jump button'));
+
+  // 窗口适配：让每张 slide 的渲染宽度贴合可用窗口宽度（1:1 时 zoom=1）
+  function calcFit() {
+    if (body.dataset.mode !== 'fit') return;
+    var avail = Math.min(window.innerWidth, 1180);   // 上限避免超大窗口把图放得过大
+    var z = Math.min(avail / 1080, 1);
+    body.style.setProperty('--fit', z.toFixed(4));
+  }
+  function setMode(m) {
+    body.dataset.mode = m;
+    fitBtn.classList.toggle('on', m === 'fit');
+    one2oneBtn.classList.toggle('on', m === 'one2one');
+    calcFit();
+  }
+  fitBtn.addEventListener('click', function () { setMode('fit'); });
+  one2oneBtn.addEventListener('click', function () { setMode('one2one'); window.scrollTo(0, 0); });
+
+  // 顶部 1/2/3/4 跳转
+  function jumpTo(i) {
+    slides[i].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    jumpBtns.forEach(function (b, k) { b.classList.toggle('on', k === i); });
+  }
+  jumpBtns.forEach(function (b) {
+    b.addEventListener('click', function () { jumpTo(+b.dataset.s); });
+  });
+
+  var raf = null;
+  window.addEventListener('resize', function () {
+    if (raf) return;
+    raf = requestAnimationFrame(function () { raf = null; calcFit(); });
+  });
+
+  // 打印/导出：打印时强制 1:1，隐藏工具条与提示，保证 PDF 只含 4 张 slide
+  document.addEventListener('beforeprint', function () {
+    var prev = body.dataset.mode;
+    body.dataset.mode = 'one2one';
+    calcFit();
+    body._prevMode = prev;
+  });
+  document.addEventListener('afterprint', function () {
+    if (body._prevMode) { body.dataset.mode = body._prevMode; calcFit(); }
+  });
+
+  setMode('fit');
+})();
+</script>
+
+<style>
+  @media print {
+    #ui, #hint { display: none !important; }
+    body { background: #05070b; }
+    .slide { zoom: 1 !important; page-break-after: always; break-after: page; margin: 0; box-shadow: none; border-radius: 0; }
+  }
+</style>
 </body>
 </html>
