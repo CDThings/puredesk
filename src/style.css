@@ -20,33 +20,6 @@
 }
 .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-/* 收纳盒条目：选中勾选 */
-.bw-item.sel { position: relative; }
-.bw-item.sel::before {
-  content: ""; position: absolute; left: 5px; top: 5px; z-index: 2;
-  width: 15px; height: 15px; border-radius: 50%;
-  background: var(--accent, #5b8cff); color: #fff;
-  box-shadow: 0 0 0 2px rgba(13, 17, 25, 0.85);
-}
-
-/* 盒子底部批量操作栏（选中 ≥1 项时浮出） */
-.bw-batch {
-  position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 10;
-  display: flex; gap: 5px; padding: 6px;
-  background: rgba(13, 17, 25, 0.92); border: 1px solid var(--line, #2a3140);
-  border-radius: 10px; backdrop-filter: blur(6px);
-}
-.bw-batch[hidden] { display: none; }
-.bw-batch-btn {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-  padding: 5px 6px; border-radius: 7px; font-size: 11px; cursor: pointer;
-  border: 1px solid var(--line, #2a3140); background: rgba(42, 49, 64, 0.7); color: #d5dbe6;
-  white-space: nowrap; overflow: hidden;
-}
-.bw-batch-btn:hover { border-color: var(--accent, #5b8cff); color: #fff; }
-.bw-batch-btn.danger { color: #ff7a7a; }
-.bw-batch-btn.danger:hover { border-color: #ff7a7a; }
-
 /* 「移入其他盒」模态列表 */
 .move-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; max-height: 240px; overflow-y: auto; }
 .move-item {
@@ -80,23 +53,17 @@
 }
 .modal-btns .primary { border: none; background: linear-gradient(135deg, var(--accent), #4a6fe8); color: #fff; font-weight: 600; }
 
-/* 盒子右下角：拖拽调整大小手柄（配合 startResizeDragging，Resized 事件落盘 w/h） */
-.bw-resize {
-  position: absolute; right: 1px; bottom: 1px; z-index: 9;
-  width: 16px; height: 16px; cursor: nwse-resize;
-  display: inline-flex; align-items: center; justify-content: center;
-  color: var(--txt-dim); opacity: .35; pointer-events: auto;
-  border-end-end-radius: 12px;
-}
-.bw-resize:hover { opacity: 1; color: var(--accent); }
-.bw-resize svg { width: 9px; height: 9px; }
-
-/* 盒头图标大小调节按钮 */
-.bw-iconbtn { width: 20px; height: 20px; border-radius: 6px; }
-.bw-iconbtn svg { width: 11px; height: 11px; }
-
-/* ============ 月台（屏幕顶部的常驻状态胶囊，#deck 窗口） ============ */
+/* ============ 月台（屏幕顶部的常驻状态胶囊，#deck 窗口）· 月光主题 ============ */
 .deck {
+  --moontxt: #243052;
+  --moondim: #5a6a8f;
+  --moonfaint: #8494b8;
+  --moonline: rgba(150,175,220,.45);
+  --moonsoft: rgba(120,150,210,.14);
+  --moonaccent: #4f6fd0;
+  --moonaccent2: #2ea9c7;
+  --moonwarn: #d9534f;
+  position: relative;
   width: 100vw; height: 100vh;
   display: flex; flex-direction: column; align-items: center;
   overflow: hidden;
@@ -106,55 +73,78 @@
   margin-top: 2px; height: 36px; padding: 0 14px;
   display: inline-flex; align-items: center; gap: 8px;
   white-space: nowrap; cursor: pointer; user-select: none;
-  background: var(--bg); backdrop-filter: blur(22px) saturate(1.25);
-  border: 1px solid var(--line); border-radius: 999px;
-  box-shadow: 0 4px 18px #0007;
-  text-shadow: 0 1px 2px rgba(0,0,0,.5);
-  transition: transform .18s ease, border-color .18s ease;
+  background: linear-gradient(180deg, rgba(255,255,255,.97) 0%, rgba(235,241,255,.93) 62%, rgba(219,229,250,.9) 100%);
+  backdrop-filter: blur(14px) saturate(1.1);
+  border: 1px solid var(--moonline); border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(90,120,200,.34), inset 0 0 10px rgba(255,255,255,.55);
+  color: var(--moontxt);
+  text-shadow: 0 1px 0 rgba(255,255,255,.7);
+  opacity: var(--deck-opacity, 1);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, opacity .2s ease;
+  animation: deck-float 6s ease-in-out infinite;
 }
-.deck-pill:hover { transform: scale(1.05); border-color: rgba(91,140,255,.55); }
-.deck-pill.deck-warn { border-color: rgba(255,95,95,.6); }
-/* organize-report 到达：呼吸扩散一圈（"活动"反馈） */
-.deck-pill.deck-anim { animation: deck-pulse .55s ease-out 2; }
+/* 灵动：整枚月台轻微起落悬浮 */
+@keyframes deck-float { 0%,100% { margin-top: 2px; } 50% { margin-top: 1px; } }
+.deck-pill:hover {
+  transform: translateY(-1px) scale(1.03);
+  border-color: rgba(99,140,240,.8);
+  box-shadow: 0 10px 26px rgba(90,130,220,.45), inset 0 0 12px rgba(255,255,255,.7);
+}
+.deck-pill.deck-warn {
+  background: linear-gradient(180deg, rgba(255,244,243,.98), rgba(255,224,220,.94));
+  border-color: rgba(217,83,79,.7);
+  box-shadow: 0 6px 20px rgba(217,83,79,.4), inset 0 0 10px rgba(255,255,255,.5);
+}
+/* organize-report 到达：呼吸扩散一圈（"活动"反馈），叠加悬浮 */
+.deck-pill.deck-anim { animation: deck-pulse .55s ease-out 2, deck-float 6s ease-in-out infinite; }
 @keyframes deck-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(91,140,255,.45); }
-  70% { box-shadow: 0 0 0 16px rgba(91,140,255,0); }
-  100% { box-shadow: 0 4px 18px #0007; }
+  0% { box-shadow: 0 0 0 0 rgba(99,140,240,.5); }
+  70% { box-shadow: 0 0 0 16px rgba(99,140,240,0); }
+  100% { box-shadow: 0 6px 20px rgba(90,120,200,.34); }
 }
-.deck-ico { display: inline-flex; color: var(--accent); }
-.deck-ico svg { width: 15px; height: 15px; }
-.deck-label { font-size: 12px; font-weight: 600; }
-.deck-stored { font-size: 11px; color: var(--txt-dim); }
+/* 灵动月台形象：月牙徽记 + 微光呼吸 */
+.deck-moon {
+  display: inline-flex; color: var(--moonaccent);
+  filter: drop-shadow(0 0 3px rgba(120,150,230,.55));
+  animation: deck-moon-breathe 3.6s ease-in-out infinite;
+}
+@keyframes deck-moon-breathe {
+  0%,100% { filter: drop-shadow(0 0 2px rgba(120,150,230,.35)); transform: scale(1); }
+  50% { filter: drop-shadow(0 0 7px rgba(120,150,230,.85)); transform: scale(1.05); }
+}
+.deck-moon svg { width: 15px; height: 15px; }
+.deck-label { font-size: 12px; font-weight: 700; color: var(--moontxt); letter-spacing: .3px; }
+.deck-stored { font-size: 11px; color: var(--moondim); }
 .deck-badge {
   min-width: 20px; padding: 1px 7px; text-align: center;
   border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 1px 6px rgba(91,140,255,.45);
+  background: linear-gradient(135deg, var(--moonaccent2), var(--moonaccent));
+  box-shadow: 0 1px 6px rgba(99,140,240,.45);
 }
-.deck-ok { display: inline-flex; color: #34c77b; }
+.deck-ok { display: inline-flex; color: #1f9d63; }
 .deck-ok svg { width: 12px; height: 12px; }
 .deck-activity {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   padding: 2px 12px; border-radius: 999px; font-size: 11px; white-space: nowrap;
-  background: rgba(91,140,255,.22); color: var(--txt);
-  border: 1px solid rgba(91,140,255,.4);
+  background: rgba(36,48,82,.82); color: #eef2ff;
+  border: 1px solid rgba(99,140,240,.5);
 }
 .deck-pill.deck-warn .deck-activity {
-  background: rgba(255,95,95,.2); border-color: rgba(255,95,95,.45);
+  background: rgba(217,83,79,.85); border-color: rgba(217,83,79,.6);
 }
 .deck-grip {
   margin-left: 2px; display: inline-flex; padding: 3px;
-  border: none; background: transparent; color: var(--txt-dim);
-  cursor: grab; opacity: .45; border-radius: 6px;
+  border: none; background: transparent; color: var(--moonfaint);
+  cursor: grab; opacity: .55; border-radius: 6px;
 }
-.deck-grip:hover { opacity: 1; color: var(--accent); background: var(--bg-hover); }
+.deck-grip:hover { opacity: 1; color: var(--moonaccent); background: rgba(99,140,240,.12); }
 .deck-grip:active { cursor: grabbing; }
 .deck-grip svg { width: 11px; height: 11px; }
-/* 面板双页（滚轮翻页）+ 页脚（页码点 + 钉住按钮） */
+/* 面板双页（滚轮翻页）+ 页脚（页码点 + 钉住按钮）· 月光色 */
 .deck-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .deck-page { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .deck-page.active { display: flex; }
-.deck-page-head { font-size: 11px; color: var(--txt-dim); margin-bottom: 4px; flex: none; }
+.deck-page-head { font-size: 11px; color: var(--moondim); margin-bottom: 4px; flex: none; font-weight: 600; letter-spacing: .4px; }
 .deck-cats { flex: 1; min-height: 0; }
 .deck-panel-foot {
   flex: none; display: flex; align-items: center; justify-content: space-between;
@@ -163,24 +153,34 @@
 .deck-dots { display: inline-flex; gap: 5px; }
 .deck-dots i {
   width: 5px; height: 5px; border-radius: 50%;
-  background: var(--txt-faint); opacity: .5; transition: all .15s;
+  background: var(--moonfaint); opacity: .55; transition: all .15s;
 }
-.deck-dots i.on { background: var(--accent); opacity: 1; transform: scale(1.15); }
+.deck-dots i.on { background: var(--moonaccent); opacity: 1; transform: scale(1.15); }
+/* 月台行为快切（吸纳岛仔 C/D）：穿透/隐屏/跟随 三枚小开关，点亮=开启 */
+.deck-behavior { display: inline-flex; gap: 4px; margin: 0 auto; }
+.deck-bhv {
+  min-width: 30px; padding: 2px 7px; border: 1px solid var(--moonline); border-radius: 7px;
+  background: var(--moonsoft); color: var(--moondim); font-size: 10px; cursor: pointer;
+  transition: all .15s;
+}
+.deck-bhv:hover { border-color: var(--moonaccent); color: var(--moonaccent); }
+.deck-bhv.on { border-color: var(--moonaccent2); color: var(--moonaccent2); background: rgba(46,169,199,.14); }
 .deck-pin {
   width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--line); border-radius: 7px; background: var(--bg-soft);
-  color: var(--txt-dim); cursor: pointer;
+  border: 1px solid var(--moonline); border-radius: 7px; background: var(--moonsoft);
+  color: var(--moondim); cursor: pointer;
 }
-.deck-pin:hover { border-color: var(--accent); color: #fff; }
-.deck-pin.on { border-color: var(--accent-2); color: var(--accent-2); background: rgba(56,208,236,.12); }
-/* 展开面板：向下延伸的玻璃卡（分类明细 + 待整理 + 快捷操作） */
+.deck-pin:hover { border-color: var(--moonaccent); color: var(--moonaccent); }
+.deck-pin.on { border-color: var(--moonaccent2); color: var(--moonaccent2); background: rgba(46,169,199,.14); }
+/* 展开面板：向下延伸的月光玻璃卡（分类明细 + 待整理 + 快捷操作） */
 .deck-panel {
   margin-top: 6px; width: 320px; height: 288px;
   display: flex; flex-direction: column;
-  background: var(--bg); backdrop-filter: blur(28px) saturate(1.25);
-  border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: 0 12px 36px #0008;
-  padding: 10px; text-shadow: 0 1px 2px rgba(0,0,0,.4);
+  background: linear-gradient(180deg, rgba(255,255,255,.98) 0%, rgba(236,242,255,.95) 60%, rgba(223,233,253,.92) 100%);
+  backdrop-filter: blur(24px) saturate(1.1);
+  border: 1px solid var(--moonline); border-radius: var(--radius);
+  box-shadow: 0 14px 40px rgba(90,120,200,.4), inset 0 0 14px rgba(255,255,255,.6);
+  padding: 10px; text-shadow: 0 1px 0 rgba(255,255,255,.65);
   animation: deck-panel-in .16s ease-out;
 }
 @keyframes deck-panel-in {
@@ -191,28 +191,99 @@
 .deck-cat {
   width: 100%; padding: 6px 9px; display: flex; align-items: center; gap: 8px;
   border: none; border-radius: 8px; background: transparent;
-  color: var(--txt); font-size: 12px; text-align: left; cursor: pointer;
+  color: var(--moontxt); font-size: 12px; text-align: left; cursor: pointer;
 }
-.deck-cat:hover { background: var(--bg-hover); }
+.deck-cat:hover { background: rgba(99,140,240,.12); }
 .deck-cat i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.deck-cat b { margin-left: auto; font-weight: 600; color: var(--txt-dim); }
-.deck-sep { height: 1px; background: var(--line); margin: 8px 0; flex: none; }
-.deck-todo-title { font-size: 11px; color: var(--txt-dim); margin-bottom: 4px; flex: none; }
+.deck-cat b { margin-left: auto; font-weight: 600; color: var(--moondim); }
+.deck-sep { height: 1px; background: var(--moonline); margin: 8px 0; flex: none; }
+.deck-todo-title { font-size: 11px; color: var(--moondim); margin-bottom: 4px; flex: none; }
 .deck-todo { flex: 1; min-height: 0; overflow-y: auto; }
 .deck-todo-item {
   width: 100%; padding: 5px 9px; display: flex; align-items: center; gap: 6px;
   border: none; border-radius: 8px; background: transparent;
-  color: var(--txt); font-size: 12px; text-align: left; cursor: pointer;
+  color: var(--moontxt); font-size: 12px; text-align: left; cursor: pointer;
 }
 .deck-todo-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deck-todo-item:hover { background: var(--bg-hover); color: var(--accent-2); }
-.deck-todo-more { padding: 4px 9px; font-size: 11px; color: var(--txt-dim); }
-.deck-empty { padding: 8px 9px; font-size: 11.5px; color: var(--txt-dim); }
+.deck-todo-item:hover { background: rgba(46,169,199,.12); color: var(--moonaccent2); }
+.deck-todo-more { padding: 4px 9px; font-size: 11px; color: var(--moondim); }
+.deck-empty { padding: 8px 9px; font-size: 11.5px; color: var(--moondim); }
 .deck-actions { flex: none; display: flex; gap: 6px; margin-top: 8px; }
 .deck-actions button {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   padding: 6px 4px; border-radius: 8px; font-size: 11px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--bg-soft); color: var(--txt);
+  border: 1px solid var(--moonline); background: var(--moonsoft); color: var(--moontxt);
+  font-weight: 600;
 }
-.deck-actions button:hover { border-color: var(--accent); color: #fff; }
+.deck-actions button:hover { border-color: var(--moonaccent); color: var(--moonaccent); background: rgba(99,140,240,.16); }
 .deck-actions button svg { width: 12px; height: 12px; flex: none; }
+/* 两阶段危险确认：「还原」按钮进入待确认态（岛仔同款 3s 内二次点击） */
+.deck-actions button.armed { border-color: var(--danger, #ff5f5f); color: var(--danger, #ff5f5f); background: rgba(255,95,95,.18); animation: armedPulse .9s ease-in-out infinite; }
+@keyframes armedPulse { 50% { opacity: .55; } }
+/* 右键菜单：进入待确认的危险项变红闪烁（再点一次才真正执行） */
+.ctx-item.confirming { background: var(--danger); color: #fff; animation: armedPulse .9s ease-in-out infinite; }
+
+/* 收纳架（岛仔「文件置物架」：只记位置、双击打开原文件） */
+.shelf-cats { display: flex; gap: 4px; flex: none; margin-bottom: 5px; overflow-x: auto; }
+.shelf-cat {
+  display: inline-flex; align-items: center; padding: 3px 8px;
+  border: 1px solid var(--moonline); border-radius: 999px;
+  background: var(--moonsoft); color: var(--moondim); font-size: 10.5px; cursor: pointer;
+  white-space: nowrap;
+}
+.shelf-cat i { width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; flex: none; }
+.shelf-cat:hover { border-color: var(--moonaccent); color: var(--moonaccent); }
+.shelf-cat.on { border-color: var(--moonaccent); background: rgba(99,140,240,.16); color: var(--moontxt); font-weight: 600; }
+.deck-shelf {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  align-content: start;
+}
+.shelf-item {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 7px 2px 5px; border-radius: 9px; cursor: pointer;
+  border: 1px solid transparent; text-align: center;
+}
+.shelf-item:hover { background: rgba(99,140,240,.12); border-color: var(--moonline); }
+.shelf-item .ficon, .shelf-item .badge { width: 30px; height: 30px; flex: none; }
+.shelf-item .badge { border-radius: 6px; font-size: 8px; }
+.shelf-item-name {
+  width: 100%; font-size: 10px; color: var(--moontxt);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.deck-empty-sub { display: block; font-size: 10.5px; color: var(--moonfaint); margin-top: 3px; }
+
+/* 拖入收纳蒙层 + 结果 toast（月台窗口内，岛仔拖放反馈同款） */
+.deck-mask {
+  position: absolute; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(79,111,208,.22); backdrop-filter: blur(3px);
+  color: var(--moontxt); font-size: 14px; font-weight: 700;
+  border: 2px dashed rgba(79,111,208,.75); border-radius: 12px;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.deck-mask.show { opacity: 1; }
+.deck-toast {
+  position: absolute; left: 50%; bottom: 8px; transform: translate(-50%, 6px);
+  background: rgba(20,25,34,.95); border: 1px solid var(--moonline); color: #fff;
+  font-size: 11px; padding: 6px 12px; border-radius: 8px;
+  opacity: 0; pointer-events: none; transition: all .2s; z-index: 9;
+  white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 6px 20px rgba(0,0,0,.4);
+}
+.deck-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ============ 主面板「月台外观」设置行（位置 / 颜色 / 透明度） ============ */
+.form-row .deck-pos { display: inline-flex; align-items: center; gap: 6px; flex: 1; }
+.form-row .deck-pos .in { width: 84px; flex: none; }
+.deck-pos-sep { color: var(--txt-faint); }
+.deck-pos-reset { margin-left: auto; padding: 6px 12px; flex: none; }
+.form-row .deck-colors { display: inline-flex; align-items: center; gap: 8px; flex: 1; }
+.form-row .deck-colors .in.color {
+  width: 34px; height: 28px; padding: 2px; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--bg-soft); cursor: pointer; flex: none;
+}
+.form-row .deck-colors span { color: var(--txt-dim); font-size: 11px; }
+.form-row .in.range { flex: 1; max-width: 260px; accent-color: var(--accent); padding: 0; }
+#set-deck-opacity-val { color: var(--accent); font-weight: 600; margin-left: 6px; }

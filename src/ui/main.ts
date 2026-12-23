@@ -240,8 +240,6 @@ function bindStatic(): void {
     const boxBtn = (e.target as HTMLElement).closest<HTMLElement>("[data-box-action]");
     if (boxBtn) {
       const [action, id] = boxBtn.dataset.boxAction!.split(":");
-      if (action === "show") void api.showBox(id);
-      if (action === "hide") void api.hideBox(id);
       if (action === "folder") {
         const box = scan?.boxes.find((b) => b.id === id);
         if (box) void api.open(box.folder);
@@ -325,13 +323,8 @@ function itemMenu(path: string, x: number, y: number): void {
 function boxMenu(id: string, x: number, y: number): void {
   const box = scan?.boxes.find((b) => b.id === id);
   if (!box) return;
-  const visible = config?.boxes.find((b) => b.id === id)?.visible ?? true;
   openMenu(x, y, [
     { label: "打开盒子文件夹", action: () => void api.open(box.folder) },
-    {
-      label: visible ? "隐藏收纳盒" : "显示收纳盒",
-      action: () => void (visible ? api.hideBox(id) : api.showBox(id)),
-    },
     {
       label: "把桌面同类文件整理进来",
       action: () => {
@@ -498,16 +491,13 @@ function renderResults(): void {
 function renderBoxes(): void {
   if (!scan || !config) return;
   const sec = document.getElementById("sec-boxes")!;
-  const visibleSet = new Set(config.boxes.filter((b) => b.visible).map((b) => b.id));
   sec.innerHTML = `
     <div class="sec-head"><h2>收纳盒 <em>${scan.boxes.length}</em></h2>
       <div style="display:flex;gap:6px">
-        ${scan.boxes.length === 0 ? `<button class="mini-btn" id="btn-rebuild-boxes">${svg.undo} 重建盒子窗口</button>` : ""}
         <button class="mini-btn" id="btn-new-box" title="新建盒子：选个名字，勾选文件类型（可选）">${svg.plus} 新建</button></div></div>
     <div class="box-cards">
       ${scan.boxes
         .map((b) => {
-          const visible = visibleSet.has(b.id);
           return `
           <div class="box-card" data-ctx-box="${esc(b.id)}">
             <span class="dot" style="background:${esc(b.color)}"></span>
@@ -517,7 +507,6 @@ function renderBoxes(): void {
             </div>
             <div class="box-btns">
               ${b.custom || b.id === "inbox" ? "" : `<button title="把桌面上同类文件收进此盒" data-box-action="organize:${esc(b.id)}">${svg.inbox}</button>`}
-              <button title="${visible ? "隐藏收纳盒" : "显示收纳盒"}" data-box-action="${visible ? "hide" : "show"}:${esc(b.id)}">${svg.eye}</button>
               <button title="打开文件夹" data-box-action="folder:${esc(b.id)}">${svg.folder}</button>
             </div>
           </div>`;
@@ -525,12 +514,6 @@ function renderBoxes(): void {
         .join("")}
     </div>`;
   document.getElementById("btn-new-box")!.addEventListener("click", () => openCreateBoxModal());
-  const rebuildBtn = document.getElementById("btn-rebuild-boxes");
-  if (rebuildBtn) {
-    rebuildBtn.addEventListener("click", () =>
-      void api.rebuildBoxes().then(() => toast("盒子窗口已重建")).catch((e) => toast(`重建失败: ${e}`)),
-    );
-  }
 }
 
 function renderSettings(): void {
@@ -546,8 +529,7 @@ function renderSettings(): void {
         <input class="in name" data-f="name" value="${esc(c.name)}" placeholder="名称">
         <input class="in folder" data-f="folder" value="${esc(c.folder)}" placeholder="文件夹名">
         <input class="in exts" data-f="exts" value="${esc(c.exts.join(", "))}" placeholder="${locked ? "按类型自动匹配" : "扩展名，逗号分隔；留空=纯手动"}" ${locked ? "disabled" : ""}>
-        <label class="ck" title="显示桌面收纳盒"><input type="checkbox" data-f="showBox" ${c.showBox ? "checked" : ""}><span>盒子</span></label>
-        <button class="del" data-del="${esc(c.id)}" title="${c.builtIn ? "内置分类不可删除" : "删除此盒子（文件还原到桌面）"}" ${c.builtIn ? "disabled" : ""}>🗑</button>
+        <button class="del" data-del="${esc(c.id)}" title="${c.builtIn ? "内置分类不可删除" : "删除此分类（文件还原到桌面）"}" ${c.builtIn ? "disabled" : ""}>🗑</button>
       </div>`;
     })
     .join("");
@@ -570,13 +552,41 @@ function renderSettings(): void {
         </select>
       </label>
     </div>
+    <h2>月台外观 <em>颜色/透明度实时生效；位置在下次展开/重启生效</em></h2>
+    <div class="form-row">
+      <label>胶囊位置 <em>左上角逻辑像素；留 0,0 = 顶部居中</em></label>
+      <div class="deck-pos">
+        <input class="in" type="number" id="set-deck-x" min="0" step="10" value="${Math.round(config.deck.x)}">
+        <span class="deck-pos-sep">,</span>
+        <input class="in" type="number" id="set-deck-y" min="0" step="10" value="${Math.round(config.deck.y)}">
+      </div>
+      <button id="btn-deck-pos-reset" class="deck-pos-reset" title="回到默认：主屏顶部居中">重置居中</button>
+    </div>
+    <div class="form-row">
+      <label>主题主色 <em>用于徽记/徽章/高亮</em></label>
+      <div class="deck-colors">
+        <input class="in color" type="color" id="set-deck-accent" value="${config.deck.accent ?? "#4f6fd0"}" data-preview="set-deck-accent">
+        <span>主色</span>
+        <input class="in color" type="color" id="set-deck-accent2" value="${config.deck.accent2 ?? "#2ea9c7"}" data-preview="set-deck-accent2">
+        <span>副色</span>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>透明度 <em id="set-deck-opacity-val">${Math.round((config.deck.opacity ?? 1) * 100)}%</em></label>
+      <input class="in range" type="range" id="set-deck-opacity" min="0.2" max="1" step="0.05" value="${config.deck.opacity ?? 1}">
+    </div>
+    <h2>月台行为 <em>吸纳岛仔 C/D 交互层：穿透/截屏隐藏/多屏跟随，保存后立即生效</em></h2>
+    <div class="form-row">
+      <label class="switch" title="开启后月台可见但点击事件直接穿过到下层窗口"><input type="checkbox" id="set-deck-passthrough" ${config.deck.passthrough ? "checked" : ""}><i></i><span>鼠标穿透</span></label>
+      <label class="switch" title="月台不出现在系统截屏/录屏/远程桌面画面中（Win10 2004+）"><input type="checkbox" id="set-deck-capture-hidden" ${config.deck.captureHidden ? "checked" : ""}><i></i><span>截屏/录屏隐藏</span></label>
+      <label class="switch" title="光标在另一屏停留 ~0.45s，月台自动平移过去"><input type="checkbox" id="set-deck-follow-display" ${config.deck.followDisplay ? "checked" : ""}><i></i><span>多屏跟随</span></label>
+    </div>
     <h2>盒子与分类 <em>扩展名=自动归类规则；留空的盒子=纯手动自由分组</em></h2>
-    <div class="cat-head"><span>启用</span><span>色</span><span>名称</span><span>文件夹</span><span>扩展名</span><span>盒子</span><span></span></div>
+    <div class="cat-head"><span>启用</span><span>色</span><span>名称</span><span>文件夹</span><span>扩展名</span><span></span></div>
     ${cats}
     <div class="row-btns">
       <button class="primary" id="btn-save">保存设置</button>
       <button id="btn-add-box">➕ 新建自定义盒子</button>
-      <button id="btn-reset-layout">重置盒子布局</button>
     </div>
     <h2>排除规则 <em>每行一条，支持 * 与 ? 通配</em></h2>
     <textarea class="in" id="set-excludes" rows="4" spellcheck="false">${esc(config.excludes.join("\n"))}</textarea>
@@ -587,11 +597,26 @@ function renderSettings(): void {
     「还原到桌面」会绕过自动整理 6 秒，防止刚还原的文件被立即搬回。</p>`;
 
   document.getElementById("btn-save")!.addEventListener("click", () => void saveSettings());
-  document.getElementById("btn-reset-layout")!.addEventListener("click", async () => {
-    await api.resetBoxLayout();
-    toast("盒子布局已重置");
-  });
   document.getElementById("btn-add-box")!.addEventListener("click", () => openCreateBoxModal());
+  // 月台外观：颜色/透明度实时预览（直接改 #deck 作用域 CSS 变量，主面板里也看得到效果）
+  const accent = page.querySelector<HTMLInputElement>("#set-deck-accent")!;
+  const accent2 = page.querySelector<HTMLInputElement>("#set-deck-accent2")!;
+  const opacity = page.querySelector<HTMLInputElement>("#set-deck-opacity")!;
+  const opacityVal = page.querySelector("#set-deck-opacity-val")!;
+  const previewRoot = document.getElementById("app")!; // 主面板与月台共用的变量作用域
+  const applyDeckPreview = (): void => {
+    previewRoot.style.setProperty("--moonaccent", accent.value);
+    previewRoot.style.setProperty("--moonaccent2", accent2.value);
+    previewRoot.style.setProperty("--deck-opacity", String(opacity.value));
+    opacityVal.textContent = `${Math.round(Number(opacity.value) * 100)}%`;
+  };
+  [accent, accent2].forEach((i) => i.addEventListener("input", applyDeckPreview));
+  opacity.addEventListener("input", applyDeckPreview);
+  applyDeckPreview();
+  page.querySelector("#btn-deck-pos-reset")!.addEventListener("click", () => {
+    page.querySelector<HTMLInputElement>("#set-deck-x")!.value = "0";
+    page.querySelector<HTMLInputElement>("#set-deck-y")!.value = "0";
+  });
   page.querySelectorAll<HTMLButtonElement>("button[data-del]:not([disabled])").forEach((b) => {
     b.addEventListener("click", () => {
       const id = b.dataset.del!;
@@ -617,7 +642,26 @@ async function saveSettings(): Promise<void> {
   cfg.hideStorageFolder = page.querySelector<HTMLInputElement>("#set-hide-folder")!.checked;
   cfg.closeAction = page.querySelector<HTMLSelectElement>("#set-close")!.value === "exit" ? "exit" : "minimize";
   const wantDeck = page.querySelector<HTMLInputElement>("#set-deck")!.checked;
-  cfg.deck = { ...cfg.deck, enabled: wantDeck };
+  const deckAccent = page.querySelector<HTMLInputElement>("#set-deck-accent")!.value;
+  const deckAccent2 = page.querySelector<HTMLInputElement>("#set-deck-accent2")!.value;
+  const deckOpacity = Number(page.querySelector<HTMLInputElement>("#set-deck-opacity")!.value);
+  const deckX = Number(page.querySelector<HTMLInputElement>("#set-deck-x")!.value) || 0;
+  const deckY = Number(page.querySelector<HTMLInputElement>("#set-deck-y")!.value) || 0;
+  const deckPassthrough = page.querySelector<HTMLInputElement>("#set-deck-passthrough")!.checked;
+  const deckCaptureHidden = page.querySelector<HTMLInputElement>("#set-deck-capture-hidden")!.checked;
+  const deckFollowDisplay = page.querySelector<HTMLInputElement>("#set-deck-follow-display")!.checked;
+  cfg.deck = {
+    ...cfg.deck,
+    enabled: wantDeck,
+    accent: deckAccent,
+    accent2: deckAccent2,
+    opacity: deckOpacity,
+    x: deckX,
+    y: deckY,
+    passthrough: deckPassthrough,
+    captureHidden: deckCaptureHidden,
+    followDisplay: deckFollowDisplay,
+  };
   const wantAutostart = page.querySelector<HTMLInputElement>("#set-autostart")!.checked;
   cfg.excludes = page
     .querySelector<HTMLTextAreaElement>("#set-excludes")!.value
@@ -638,7 +682,6 @@ async function saveSettings(): Promise<void> {
         .map((s) => s.replace(/^\./, "").trim().toLowerCase())
         .filter(Boolean);
     }
-    c.showBox = row.querySelector<HTMLInputElement>('[data-f="showBox"]')!.checked;
   }
   try {
     await api.saveConfig(cfg);
@@ -649,6 +692,10 @@ async function saveSettings(): Promise<void> {
     if (wantDeck !== config.deck.enabled) {
       await api.setDeckVisible(wantDeck);
     }
+    // 月台外观落盘 + 已有窗口即时重定位（颜色/透明度的前端预览已由 input 事件完成，这里只提交后端持久化）
+    await api.setDeckAppearance({ accent: deckAccent, accent2: deckAccent2, opacity: deckOpacity, x: deckX, y: deckY }).catch(() => {});
+    // 月台行为开关（吸纳岛仔 C/D）：穿透/截屏隐藏/多屏跟随，落盘 + 即时应用到已存在的月台窗口
+    await api.setDeckBehavior({ passthrough: deckPassthrough, captureHidden: deckCaptureHidden, followDisplay: deckFollowDisplay }).catch(() => {});
     toast("设置已保存");
     await refresh();
   } catch (e) {

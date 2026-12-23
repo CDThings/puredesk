@@ -32,6 +32,18 @@ export interface DeckCfg {
   /** 胶囊左上角（逻辑像素）；0,0 表示未定位，由后端按主屏顶部居中计算 */
   x: number;
   y: number;
+  /** 主题主色（如 "#4f6fd0"）；null=默认月光靛蓝 */
+  accent?: string | null;
+  /** 主题副色（如 "#2ea9c7"）；null=默认 */
+  accent2?: string | null;
+  /** 月台整体透明度 0.2..1.0；缺省=1.0（不透明） */
+  opacity?: number;
+  /** 点击穿透：鼠标事件穿过月台落到下层窗口（岛仔「鼠标穿透」）；缺省关 */
+  passthrough?: boolean;
+  /** 截屏/录屏隐藏（SetWindowDisplayAffinity，岛仔同款）；缺省关 */
+  captureHidden?: boolean;
+  /** 多屏跟随：光标在另一屏停留 ~450ms 时月台换屏（岛仔 dwell）；缺省关 */
+  followDisplay?: boolean;
 }
 
 export interface Config {
@@ -112,6 +124,9 @@ export const api = {
     invoke<string>("rename_item", { path, newName }),
   organizePaths: (paths: string[], boxId: string) =>
     invoke<OrganizeReport>("organize_paths", { paths, boxId }),
+  /** 月台拖入即收纳：桌面文件按分类归位，未命中兜底进 boxId（默认 inbox） */
+  deckDropOrganize: (paths: string[], boxId?: string) =>
+    invoke<OrganizeReport>("deck_drop_organize", { paths, boxId: boxId ?? null }),
   restore: (paths: string[]) => invoke<OrganizeReport>("restore_paths", { paths }),
   /** 一键还原全部：所有启用盒子的内容回到桌面根 */
   restoreAll: () => invoke<OrganizeReport>("restore_all"),
@@ -127,18 +142,9 @@ export const api = {
   createBox: (name: string, exts: string[], autoCollect: boolean) =>
     invoke<Category>("create_box", { name, exts, autoCollect }),
   deleteBox: (id: string) => invoke<OrganizeReport>("delete_box", { id }),
-  resetBoxLayout: () => invoke<void>("reset_box_layout"),
-  /** 重建盒子窗口（启动失败或被关闭后恢复） */
-  rebuildBoxes: () => invoke<void>("rebuild_boxes"),
-  showBox: (id: string) => invoke<void>("show_box", { id }),
-  hideBox: (id: string) => invoke<void>("hide_box", { id }),
+  /** 显示主面板（月台/托盘「编辑」入口） */
   showMainPanel: () => invoke<void>("show_main_panel"),
-  setCollapsed: (id: string, collapsed: boolean) =>
-    invoke<void>("set_box_collapsed", { id, collapsed }),
-  /** 持久化盒子窗口宽高（逻辑像素） */
-  setBoxSize: (id: string, w: number, h: number) =>
-    invoke<void>("set_box_size", { id, w, h }),
-  /** 全局收纳盒图标基准大小（px）；0=重置默认 */
+  /** 全局收纳图标基准大小（px）；0=重置默认 */
   setBoxIconSize: (size: number) => invoke<void>("set_box_icon_size", { size }),
   setAutostart: (enable: boolean) => invoke<void>("set_autostart", { enable }),
   getAutostart: () => invoke<boolean>("get_autostart"),
@@ -146,6 +152,12 @@ export const api = {
   deckExpand: (expanded: boolean) => invoke<void>("deck_expand", { expanded }),
   /** 显示/隐藏月台（设置页与托盘共用） */
   setDeckVisible: (visible: boolean) => invoke<void>("set_deck_visible", { visible }),
+  /** 月台外观：主色/副色/透明度/位置（落盘 + 已有窗口即时重定位） */
+  setDeckAppearance: (o: { accent?: string; accent2?: string; opacity: number; x: number; y: number }) =>
+    invoke<void>("set_deck_appearance", { accent: o.accent ?? null, accent2: o.accent2 ?? null, opacity: o.opacity, x: o.x, y: o.y }),
+  /** 月台行为开关（吸纳岛仔 C/D）：点击穿透 / 截屏隐藏 / 多屏跟随（落盘 + 即时应用） */
+  setDeckBehavior: (o: { passthrough: boolean; captureHidden: boolean; followDisplay: boolean }) =>
+    invoke<void>("set_deck_behavior", { passthrough: o.passthrough, captureHidden: o.captureHidden, followDisplay: o.followDisplay }),
   hideMain: () => invoke<void>("hide_main"),
   quit: () => invoke<void>("quit_app"),
 };

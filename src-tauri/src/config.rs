@@ -104,11 +104,43 @@ pub struct DeckCfg {
     /// 胶囊左上角（逻辑像素）；0,0 表示未定位，窗口创建时按主屏顶部居中计算
     pub x: f64,
     pub y: f64,
+    /// 主题主色（如 "#4f6fd0"）；None=使用默认月光靛蓝
+    #[serde(default)]
+    pub accent: Option<String>,
+    /// 主题副色（如 "#2ea9c7"，用于徽章/渐变）；None=默认
+    #[serde(default)]
+    pub accent2: Option<String>,
+    /// 月台整体透明度（0.2..1.0）；1=不透明，老配置缺省视为 1.0
+    #[serde(default = "deck_opacity_default")]
+    pub opacity: f64,
+    /// 点击穿透：鼠标事件穿过月台落到下层窗口（岛仔「鼠标穿透」）；缺省关
+    #[serde(default)]
+    pub passthrough: bool,
+    /// 截屏/录屏隐藏（`SetWindowDisplayAffinity`，岛仔同款）；缺省关
+    #[serde(default)]
+    pub capture_hidden: bool,
+    /// 多屏跟随：光标在另一屏停留 ~0.45s 时月台换屏（岛仔 dwell 跟随）；缺省关
+    #[serde(default)]
+    pub follow_display: bool,
+}
+
+fn deck_opacity_default() -> f64 {
+    1.0
 }
 
 impl Default for DeckCfg {
     fn default() -> Self {
-        Self { enabled: true, x: 0.0, y: 0.0 }
+        Self {
+            enabled: true,
+            x: 0.0,
+            y: 0.0,
+            accent: None,
+            accent2: None,
+            opacity: 1.0,
+            passthrough: false,
+            capture_hidden: false,
+            follow_display: false,
+        }
     }
 }
 
@@ -376,9 +408,13 @@ mod tests {
 
     #[test]
     fn test_deck_cfg_roundtrip() {
-        let cfg = Config { deck: DeckCfg { enabled: false, x: 123.5, y: 8.0 }, ..Default::default() };
+        let cfg = Config {
+            deck: DeckCfg { enabled: false, x: 123.5, y: 8.0, ..Default::default() },
+            ..Default::default()
+        };
         let s = serde_json::to_string(&cfg).unwrap();
-        assert!(s.contains(r#""deck":{"enabled":false,"x":123.5,"y":8.0}"#));
+        assert!(s.contains(r#""x":123.5,"y":8.0"#));
+        assert!(s.contains(r#""opacity":1.0"#));
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(back.deck, cfg.deck);
     }

@@ -266,6 +266,39 @@ pub fn move_into_box(cfg: &Config, paths: &[String], box_id: &str) -> OrganizeRe
     move_into_box_in(cfg, &scan::desktop_dir(), paths, box_id)
 }
 
+/// 收纳拖入的路径（月台「拖入即收纳」）核心：对指定桌面目录内的被拖路径，
+/// 先按扩展名分类归位（命中哪个盒子进哪个），未命中（含分类被停用、以及
+/// 收纳区内跨盒移动）的兜底进 `fallback_box`（月台默认 inbox）。
+/// 接收显式桌面目录，便于单测注入假桌面。
+pub fn organize_paths_in(
+    cfg: &Config,
+    desktop: &Path,
+    paths: &[String],
+    fallback_box: &str,
+) -> OrganizeReport {
+    // 1) 桌面文件按分类规则归位（扩展名命中入对应盒目录）
+    let mut report = organize_dir(cfg, desktop, Some(paths));
+    // 2) 未归位项兜底进 fallback_box（move_into_box_in 逐条做安全边界校验：
+    //    桌面外且收纳区外的来源会被拒绝，行为与既有整理一致）
+    let unmatched: Vec<String> = paths
+        .iter()
+        .filter(|p| !report.moved.iter().any(|m| m.from.as_str() == p.as_str()))
+        .cloned()
+        .collect();
+    if !unmatched.is_empty() {
+        let fallback = move_into_box_in(cfg, desktop, &unmatched, fallback_box);
+        report.moved.extend(fallback.moved);
+        report.failed.extend(fallback.failed);
+        report.skipped += fallback.skipped;
+    }
+    report
+}
+
+/// 对外包装：真实桌面（含可选公共桌面）。拖入收纳通常来自主桌面。
+pub fn organize_paths(cfg: &Config, paths: &[String], fallback_box: &str) -> OrganizeReport {
+    organize_paths_in(cfg, &scan::desktop_dir(), paths, fallback_box)
+}
+
 /// 核心：一键整理指定桌面目录
 /// - `category`：只整理该分类（收纳同类）
 /// - `skip_recent_ms`：跳过最近 N 毫秒内修改过的文件（正在写入，下一轮再收）
@@ -1001,6 +1034,73 @@ mod tests {
         assert!(desktop.join("游戏.lnk").exists());
         assert!(desktop.join("abc.xyz").exists());
         assert!(desktop.join("我的资料").is_dir());
+    }
+
+    #[test]
+    fn test_organize_paths_classify_then_inbox_fallback() {
+        // 月台「拖入即收纳」核心逻辑：命中分类的文件进对应盒，未命中的兜底进 inbox。
+        let tmp = tempfile::tempdir().unwrap();
+        let desktop = tmp.path().join("Desktop");
+        std::fs::create_dir_all(&desktop).unwrap();
+        // 只有 docs 预设分类启用 + inbox 纯手动盒；其它预设（含兜底 others）停用，
+        // 使未知扩展名 classify 返回 None，从而落入 inbox 兜底分支。
+        let mut cats = vec![
+            {
+                let mut docs = crate::config::Category::new_custom("docs", "文档", "文档", "#34c77b");
+                docs.exts = vec!["pdf".into(), "txt".into()];
+                docs
+            },
+            crate::config::Category::new_custom("inbox", "收纳月台", "收纳月台", "#5b8cff"),
+            {
+                let mut others = crate::config::Category::new_custom("others", "其他", "其他", "#8a97a6");
+                others.is_other = true;
+                others
+            },
+        ];
+        for c in cats.iter_mut() {
+            if c.id != "docs" && c.id != "inbox" {
+                c.enabled = false;
+            }
+        }
+        let cfg = Config {
+            storage_root: Some(tmp.path().join("收纳").to_string_lossy().to_string()),
+            categories: cats,
+            ..Default::default()
+        };
+        let p1 = desktop.join("报告.pdf");
+        let p2 = desktop.join("misc.xyzq");
+        std::fs::write(&p1, "x").unwrap();
+        std::fs::write(&p2, "y").unwrap();
+        let paths = vec![p1.to_string_lossy().to_string(), p2.to_string_lossy().to_string()];
+
+        let storage = scan::resolve_storage_root(&cfg);
+        let report = organize_paths_in(&cfg, &desktop, &paths, "inbox");
+        assert_eq!(report.moved.len(), 2, "report: {report:?}");
+        assert!(storage.join("文档").join("报告.pdf").exists(), "命中分类 → 文档盒");
+        assert!(storage.join("收纳月台").join("misc.xyzq").exists(), "未命中 → 兜底 inbox");
+
+        // 幂等：文件已在收纳区，重跑无事可做（桌面已清空）
+        let again = organize_paths_in(&cfg, &desktop, &paths, "inbox");
+        assert!(again.moved.is_empty(), "重跑不应再搬: {again:?}");
+    }
+
+    #[test]
+    fn test_organize_paths_rejects_outside_source() {
+        // 安全边界：收纳区外、桌面外（如 E:\ 根下的散文件）拖入应被拒绝，不进 inbox
+        let tmp = tempfile::tempdir().unwrap();
+        let desktop = tmp.path().join("Desktop");
+        std::fs::create_dir_all(&desktop).unwrap();
+        let cfg = cfg_with_storage(tmp.path());
+        let outside = tmp.path().join("外部.xyzq");
+        std::fs::write(&outside, "z").unwrap();
+        let paths = vec![outside.to_string_lossy().to_string()];
+
+        let storage = scan::resolve_storage_root(&cfg);
+        let report = organize_paths_in(&cfg, &desktop, &paths, "inbox");
+        assert!(report.moved.is_empty());
+        assert_eq!(report.failed.len(), 1, "report: {report:?}");
+        assert!(outside.exists(), "外部文件不应被动过");
+        assert!(!storage.join("收纳月台").join("外部.xyzq").exists());
     }
 
     #[test]

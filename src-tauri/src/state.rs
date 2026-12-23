@@ -2,17 +2,15 @@
 
 use crate::config::{self, Config};
 use crate::icons::IconCache;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
 pub struct AppState {
     pub config: RwLock<Config>,
     pub icons: IconCache,
-    /// 盒子窗口拖动后几何信息有未落盘的修改
+    /// 月台拖动后几何信息有未落盘的修改
     pub geom_dirty: AtomicBool,
-    /// 拖动代次：拖动结束（事件停止）后才把窗口重新钉到底层
-    pub pin_gen: AtomicU64,
     /// 在此时刻之前，自动整理被抑制（例如刚执行“还原到桌面”）
     suppress_until: Mutex<Option<Instant>>,
     /// 序列化所有整理/移动操作，避免并发扫描+移动产生竞态
@@ -37,9 +35,8 @@ impl AppState {
         Self {
             config: RwLock::new(config::load()),
             icons: IconCache::new(),
-            geom_dirty: AtomicBool::new(false),
-            pin_gen: AtomicU64::new(0),
-            suppress_until: Mutex::new(None),
+        geom_dirty: AtomicBool::new(false),
+        suppress_until: Mutex::new(None),
             move_lock: Mutex::new(()),
         }
     }

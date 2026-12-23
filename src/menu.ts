@@ -2,17 +2,22 @@
 export interface MenuEntry {
   label?: string;
   danger?: boolean;
+  /** 危险操作两阶段确认：设为「再次点击确认…」文案。
+   *  有该字段的项第一次点击变红待确认（不关菜单），3s 内二次点击才执行 action，超时复位。 */
+  confirmText?: string;
   action?: () => void;
   sep?: boolean;
 }
 
 let el: HTMLDivElement | null = null;
+let confirmTimer = 0; // 两阶段确认的复位计时器（避免多个危险项共用 timer 互相覆盖）
 
 export function closeMenu(): void {
   if (el) {
     el.remove();
     el = null;
     document.removeEventListener("pointerdown", onOutside, true);
+    clearTimeout(confirmTimer);
   }
 }
 
@@ -34,10 +39,31 @@ export function openMenu(x: number, y: number, entries: MenuEntry[]): void {
     const b = document.createElement("button");
     b.className = "ctx-item" + (e.danger ? " danger" : "");
     b.textContent = e.label ?? "";
-    b.addEventListener("click", () => {
-      closeMenu();
-      e.action?.();
-    });
+    if (e.confirmText && e.action) {
+      // 两阶段危险确认（岛仔同款）：第一次点击变红待确认，3s 内再点才执行；超时自动复位
+      b.dataset.confirm = e.confirmText;
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const pending = b.classList.contains("confirming");
+        if (pending) {
+          clearTimeout(confirmTimer);
+          closeMenu();
+          e.action!();
+        } else {
+          b.classList.add("confirming");
+          b.textContent = e.confirmText!;
+          confirmTimer = window.setTimeout(() => {
+            b.classList.remove("confirming");
+            b.textContent = e.label ?? "";
+          }, 3000);
+        }
+      });
+    } else {
+      b.addEventListener("click", () => {
+        closeMenu();
+        e.action?.();
+      });
+    }
     el.appendChild(b);
   }
   document.body.appendChild(el);

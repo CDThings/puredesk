@@ -1,7 +1,6 @@
-//! Windows 平台工具：已知文件夹定位、窗口置底（钉在桌面上层、普通窗口下层）。
+//! Windows 平台工具：已知文件夹定位、启动失败弹窗、僵尸 WebView2 清理。
 
 use std::path::PathBuf;
-use tauri::WebviewWindow;
 
 /// FILE_ATTRIBUTE_REPARSE_POINT：junction/symlink 标记位。
 /// 带此属性的条目一律不参与扫描/整理/复制，防止成环路径进入收纳流。
@@ -53,34 +52,6 @@ pub fn public_desktop_dir() -> Option<PathBuf> {
     }
 }
 
-/// 把收纳盒窗口钉到 Z 序最底（壁纸与桌面图标之上，所有普通窗口之下）。
-/// 纯装饰性操作，失败无副作用。
-pub fn pin_to_bottom(win: &WebviewWindow) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        };
-        let h = win.hwnd().map_err(|e| e.to_string())?;
-        unsafe {
-            SetWindowPos(
-                h.0 as *mut _,
-                HWND_BOTTOM,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            );
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = win;
-    }
-    Ok(())
-}
-
 /// 设置文件/文件夹的「隐藏」属性（用于隐藏桌面上的收纳文件夹）。
 /// 保留其他属性位，只增删 HIDDEN 位。失败（如低完整性令牌）返回 false。
 pub fn set_hidden(path: &std::path::Path, hidden: bool) -> bool {
@@ -123,6 +94,27 @@ pub fn set_hidden(path: &std::path::Path, hidden: bool) -> bool {
   }
 }
 
+/// 启动失败的显性化弹窗（release 无控制台，静默 panic 对用户不可见）：
+/// 对话框写明失败阶段、日志位置与处置建议，让用户知道「发生了什么、去哪查」。
+/// 在 run() 的 build 失败分支调用；调用方随后 process::exit(1)。
+#[cfg(windows)]
+pub fn show_fatal(title: &str, body: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    let wt: Vec<u16> = OsStr::new(title).encode_wide().chain(std::iter::once(0)).collect();
+    let wb: Vec<u16> = OsStr::new(body).encode_wide().chain(std::iter::once(0)).collect();
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), wb.as_ptr(), wt.as_ptr(), MB_OK | MB_ICONERROR);
+    }
+}
+
+/// 非 Windows（macOS CI）：无 GUI 弹窗，写到 stderr 即可
+#[cfg(not(windows))]
+pub fn show_fatal(_title: &str, body: &str) {
+    eprintln!("{body}");
+}
+
 /// 僵尸 WebView2 自愈：清理上一次被强杀/崩溃遗留的 puredesk 孤儿 msedgewebview2 进程。
 /// 僵尸进程会锁住 EBWebView 数据目录，导致新建 WebView 报 0x800700AA「资源在使用中」
 /// （主面板 12 次重试全败的根因）。按命令行含 "puredesk"（不区分大小写）识别，
@@ -156,4 +148,53 @@ pub fn kill_stale_webview2() -> Option<usize> {
 #[cfg(not(windows))]
 pub fn kill_stale_webview2() -> Option<usize> {
     None
+}
+
+/// 截屏/录屏隐藏（吸纳岛仔「截屏隐藏」）：`SetWindowDisplayAffinity` 让指定
+/// 顶层窗口不出现在系统截屏/录屏/远程桌面画面中（Win10 2004+，旧系统无此
+/// 函数→返回 false 无害）。仅对顶层 HWND 有效。
+///
+/// 月台是透明置顶窗，截屏时它不该出现在用户的桌面截图里（收纳隐私 + 桌面
+/// 整洁）；「还原显示」传 `false` 即 `WDA_NONE`。
+#[cfg(windows)]
+pub fn set_window_capture_hidden(hwnd: isize, hidden: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowDisplayAffinity;
+    const WDA_NONE: u32 = 0;
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    unsafe { SetWindowDisplayAffinity(hwnd as _, if hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) != 0 }
+}
+
+#[cfg(not(windows))]
+pub fn set_window_capture_hidden(_hwnd: isize, _hidden: bool) -> bool {
+    false
+}
+
+/// 点击穿透（吸纳岛仔「鼠标穿透」）：开关 `WS_EX_TRANSPARENT | WS_EX_LAYERED`
+/// 后，鼠标事件直接穿过窗口落到下层（窗口仍可见，可用作纯展示浮层）。
+/// 只对顶层 HWND 有效；传 `false` 恢复交互。
+#[cfg(windows)]
+pub fn set_click_passthrough(hwnd: isize, pass: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+    };
+    unsafe {
+        let old = GetWindowLongPtrW(hwnd as _, GWL_EXSTYLE);
+        let mut v = old;
+        if pass {
+            v |= (WS_EX_TRANSPARENT | WS_EX_LAYERED) as isize;
+        } else {
+            v &= !(WS_EX_TRANSPARENT | WS_EX_LAYERED) as isize;
+        }
+        // 目标值与当前值相同 → 无需变更（避免对 WebView2 窗口无谓的 exstyle 写入）
+        if v == old {
+            return true;
+        }
+        // SetWindowLongPtrW 成功时返回「旧值」（即 old），失败返回 -1；据此判定
+        SetWindowLongPtrW(hwnd as _, GWL_EXSTYLE, v) == old
+    }
+}
+
+#[cfg(not(windows))]
+pub fn set_click_passthrough(_hwnd: isize, _pass: bool) -> bool {
+    false
 }

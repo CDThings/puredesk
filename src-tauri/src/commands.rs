@@ -1,6 +1,5 @@
 //! Tauri 命令层：前端 invoke 的全部入口。
 
-use crate::boxwin;
 use crate::config::{self, Config};
 use crate::organize::{self, OrganizeReport};
 use crate::scan::{self, ScanPayload};
@@ -188,6 +187,34 @@ pub async fn organize_paths(
     Ok(report)
 }
 
+/// 月台「拖入即收纳」：桌面文件先按分类规则归位，未命中的兜底进 inbox。
+/// 前端 wry 拖放事件（onDragDropEvent drop）调用；OLE 目标仅作兜底。
+#[tauri::command]
+pub async fn deck_drop_organize(
+    app: AppHandle,
+    paths: Vec<String>,
+    box_id: Option<String>,
+) -> Result<OrganizeReport, String> {
+    if paths.is_empty() {
+        return Ok(OrganizeReport::default());
+    }
+    let cfg = current_config(&app);
+    let app_state = app.state::<AppState>();
+    let _guard = app_state.move_guard();
+    let fallback = box_id.as_deref().unwrap_or("inbox");
+    let report = organize::organize_paths(&cfg, &paths, fallback);
+    crate::refresh_storage_visibility(&app);
+    notify_changes(&app);
+    crate::logging::log_line(&format!(
+        "deck_drop_organize: {} paths, moved {}, failed {}, skipped {}",
+        paths.len(),
+        report.moved.len(),
+        report.failed.len(),
+        report.skipped
+    ));
+    Ok(report)
+}
+
 #[tauri::command]
 pub async fn restore_paths(app: AppHandle, paths: Vec<String>) -> Result<OrganizeReport, String> {
     let cfg = current_config(&app);
@@ -362,7 +389,6 @@ pub async fn create_box(
         cat
     };
     state.persist_config()?;
-    boxwin::sync(&app)?;
     notify_changes(&app);
     // 创建后立即收纳桌面上同类文件
     if auto_collect.unwrap_or(false) && !created.exts.is_empty() {
@@ -398,9 +424,6 @@ pub async fn delete_box(app: AppHandle, id: String) -> Result<OrganizeReport, St
             cfgw.boxes.retain(|b| b.id != id);
         }
         state.persist_config()?;
-    }
-    if let Some(w) = app.get_webview_window(&boxwin::label_of(&id)) {
-        let _ = w.close();
     }
     // 清掉空文件夹（非空则保留，防误删）
     let dir = scan::resolve_storage_root(&cfg).join(&folder);
@@ -446,71 +469,8 @@ pub async fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
         *state.config_write() = config.clone();
         state.persist_config()?;
     }
-    boxwin::sync(&app)?;
     crate::refresh_storage_visibility(&app);
     notify_changes(&app);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn reset_box_layout(app: AppHandle) -> Result<(), String> {
-    boxwin::reset_layout(&app)
-}
-
-/// 重建盒子窗口（启动时窗口创建失败 / 被关闭后恢复用）
-#[tauri::command]
-pub async fn rebuild_boxes(app: AppHandle) -> Result<(), String> {
-    boxwin::sync(&app)
-}
-
-#[tauri::command]
-pub async fn show_box(app: AppHandle, id: String) -> Result<(), String> {
-    boxwin::set_box_visible(&app, &id, true)
-}
-
-#[tauri::command]
-pub async fn hide_box(app: AppHandle, id: String) -> Result<(), String> {
-    boxwin::set_box_visible(&app, &id, false)
-}
-
-#[tauri::command]
-pub async fn set_box_collapsed(app: AppHandle, id: String, collapsed: bool) -> Result<(), String> {
-    {
-        let state = app.state::<AppState>();
-        {
-            let mut cfgw = state.config_write();
-            let b = cfgw.boxes.iter_mut().find(|b| b.id == id).ok_or("盒子配置不存在")?;
-            b.collapsed = collapsed;
-        }
-        state.persist_config()?;
-    }
-    boxwin::apply_collapsed(&app, &id, collapsed)?;
-    let _ = app.emit("boxes-changed", ());
-    Ok(())
-}
-
-/// 持久化盒子窗口的宽高（手动拖拽边缘 / 前端调大小后调用）。
-/// w/h 为逻辑像素，由前端从 window.innerWidth/innerHeight 换算。
-#[tauri::command]
-pub async fn set_box_size(app: AppHandle, id: String, w: f64, h: f64) -> Result<(), String> {
-    let clamped_w = w.clamp(150.0, 800.0);
-    let clamped_h = h.clamp(44.0, 1200.0);
-    {
-        let state = app.state::<AppState>();
-        {
-            let mut cfgw = state.config_write();
-            match cfgw.boxes.iter_mut().find(|b| b.id == id) {
-                Some(b) => {
-                    b.w = clamped_w;
-                    b.h = clamped_h;
-                }
-                None => return Err("盒子配置不存在".into()),
-            }
-        }
-        state.persist_config()?;
-    }
-    boxwin::apply_size(&app, &id, clamped_w, clamped_h)?;
-    let _ = app.emit("boxes-changed", ());
     Ok(())
 }
 
@@ -547,10 +507,35 @@ pub fn get_autostart(app: AppHandle) -> Result<bool, String> {
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
 
+/// 月台外观：主色/副色/透明度/位置（设置页保存时调用；落盘 + 已有窗口即时重定位）
+#[tauri::command]
+pub async fn set_deck_appearance(
+    app: AppHandle,
+    accent: Option<String>,
+    accent2: Option<String>,
+    opacity: f64,
+    x: f64,
+    y: f64,
+) -> Result<(), String> {
+    crate::deckwin::set_appearance(&app, accent, accent2, opacity, x, y)
+}
+
 /// 展开/收起月台（前端 hover 驱动；后端按当前尺寸幂等，抖动不会反复 resize）
 #[tauri::command]
 pub async fn deck_expand(app: AppHandle, expanded: bool) -> Result<(), String> {
     crate::deckwin::set_expanded(&app, expanded)
+}
+
+/// 月台行为开关（吸纳岛仔 C/D）：点击穿透 / 截屏隐藏 / 多屏跟随。
+/// 落盘 + 即时应用到已存在的月台窗口；关闭穿透/截屏隐藏时恢复交互。
+#[tauri::command]
+pub async fn set_deck_behavior(
+    app: AppHandle,
+    passthrough: bool,
+    capture_hidden: bool,
+    follow_display: bool,
+) -> Result<(), String> {
+    crate::deckwin::set_behavior(&app, passthrough, capture_hidden, follow_display)
 }
 
 /// 显示/隐藏月台（设置页与托盘共用；持久化 enabled 并同步窗口）

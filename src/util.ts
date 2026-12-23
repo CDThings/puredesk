@@ -78,4 +78,7 @@ export const svg = {
   /** 拖把（月台拖动位置） */
   grip:
     `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>`,
+  /** 月牙（月台徽记，lucide moon） */
+  moon:
+    `<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
 };

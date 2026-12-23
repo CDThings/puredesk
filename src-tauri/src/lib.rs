@@ -6,13 +6,13 @@
 //! - 自动整理：监听桌面目录，新文件自动归位；
 //! - 纯本地：无账号、无广告、无后台上报，配置就是一个 JSON。
 
-mod boxwin;
 mod commands;
 mod config;
 #[cfg(windows)]
-mod droptarget;
 mod icons;
 mod deckwin;
+#[cfg(windows)]
+mod deckdrop;
 mod logging;
 mod organize;
 mod proxy;
@@ -74,6 +74,21 @@ pub fn run() {
                                     }
                                 }
                             }
+                            // Ctrl+Alt+O：展开/收起月台（岛仔「全局呼出快捷键」吸纳）
+                            "Ctrl+Alt+O" | "ctrl+alt+o" => {
+                                if let Some(w) = app.get_webview_window("deck") {
+                                    let is_expanded = w.outer_size().map(|s| s.height > 60).unwrap_or(false);
+                                    let _ = crate::deckwin::set_expanded(app, !is_expanded);
+                                    crate::logging::log_line(&format!("deck toggle via Ctrl+Alt+O -> {}", !is_expanded));
+                                }
+                            }
+                            // Ctrl+Alt+P：翻转月台鼠标穿透（穿透后月台点不到，靠此切回）
+                            "Ctrl+Alt+P" | "ctrl+alt+p" => {
+                                let next = crate::deckwin::toggle_passthrough(app).unwrap_or(false);
+                                crate::logging::log_line(&format!(
+                                    "deck passthrough toggled via Ctrl+Alt+P -> {next}"
+                                ));
+                            }
                             _ => {}
                         }
                     }
@@ -92,6 +107,7 @@ pub fn run() {
             commands::create_box,
             commands::delete_box,
             commands::organize_paths,
+            commands::deck_drop_organize,
             commands::restore_paths,
             commands::restore_all,
             commands::undo_last_organize,
@@ -101,18 +117,14 @@ pub fn run() {
             commands::get_icons,
             commands::get_config,
             commands::save_config,
-            commands::reset_box_layout,
-            commands::rebuild_boxes,
-            commands::show_box,
-            commands::hide_box,
             commands::show_main_panel,
-            commands::set_box_collapsed,
-            commands::set_box_size,
             commands::set_box_icon_size,
             commands::set_autostart,
             commands::get_autostart,
             commands::deck_expand,
+            commands::set_deck_behavior,
             commands::set_deck_visible,
+            commands::set_deck_appearance,
             commands::hide_main,
             commands::quit_app,
         ])
@@ -206,28 +218,56 @@ pub fn run() {
                 if let Err(e) = gs.register("ctrl+alt+d") {
                     logging::log_line(&format!("register ctrl+alt+d failed: {e}"));
                 }
+                if let Err(e) = gs.register("ctrl+alt+o") {
+                    logging::log_line(&format!("register ctrl+alt+o failed: {e}"));
+                }
+                if let Err(e) = gs.register("ctrl+alt+p") {
+                    logging::log_line(&format!("register ctrl+alt+p failed: {e}"));
+                }
             }
-            // 盒子窗口创建失败（如 WebView2 初始化异常）不应拖垮整个应用：
-            // 主面板与托盘保持可用，盒子可后续通过「显示收纳盒 / 重置布局」重建
-            if let Err(e) = boxwin::sync(&handle) {
-                logging::log_line(&format!("setup: boxwin sync failed (recoverable): {e}"));
-            }
+            // 主面板与托盘可用即可；盒子窗口已并入月台（v0.5 月台化），
+            // 不再有独立 box-* 窗口需要同步。
             logging::log_line("setup: boxes ok");
-            // 月台创建失败同样不拖垮应用：主面板/托盘/盒子保持可用
+            // 月台创建失败同样不拖垮应用：主面板/托盘保持可用
             if let Err(e) = deckwin::sync(&handle) {
                 logging::log_line(&format!("setup: deck sync failed (recoverable): {e}"));
             }
             logging::log_line("setup: deck ok");
+            // 月台行为开关按配置套用（点击穿透 / 截屏隐藏 / 多屏跟随），幂等
+            deckwin::apply_behavior(&handle);
             // 月台的全屏避让线程：前台全屏应用盖住屏幕时让位隐藏，退出后自动恢复
             deckwin::spawn_avoider(handle.clone());
             refresh_storage_visibility(&handle);
-            // 透明盒子的 Chrome 子窗口出现较晚，延后重新注入拖放目标
+            // 月台「拖入即收纳」：wry 内置拖放目标只在 webview 创建瞬间枚举子窗口，
+            // 而透明置顶窗的 Chrome 子窗口是 WebView2 异步创建的（注册时扑空），
+            // 因此由 deckdrop 在窗口稳定后多轮补注 OLE IDropTarget。
+            // 同时前端 wry 拖放事件（deck.ts）也接了 deck_drop_organize，双路兜底。
             #[cfg(windows)]
-            droptarget::schedule_injection(handle.clone());
+            deckdrop::schedule_injection(handle.clone());
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building puredesk");
+        .unwrap_or_else(|e| {
+            // 启动失败显性化：release 无控制台，静默 panic 对用户是「窗口没出来就没了」。
+            // 弹窗写明失败原因 + 日志位置 + 处置建议（原地以低权限运行 exe 是最常见诱因），
+            // 用户点确定后进程以非零码退出，而不是无声消失。
+            let msg = e.to_string();
+            logging::log_line(&format!("FATAL: app build failed: {msg}"));
+            winutil::show_fatal(
+                "PureDesk 启动失败",
+                &format!(
+                    "主窗口创建失败：{msg}\n\n\
+                     详情与诊断信息见日志：{}\n\n\
+                     建议：\
+                     · 不要直接双击仓库/压缩包里的 exe（低权限运行会写不进桌面与配置目录）\
+                     \n\
+                     · 用安装包安装后从开始菜单/桌面快捷方式启动\n\
+                     · 或复制 exe 到磁盘根目录后以正常权限运行",
+                    logging::log_file().display()
+                ),
+            );
+            std::process::exit(1);
+        });
     app.run(|_handle, event| {
         if let tauri::RunEvent::Exit = event {
             // 进程结束兜底：无论运行中是否选了「隐藏收纳文件夹」，退出时都恢复可见——
@@ -421,33 +461,10 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 拖动结束后把盒子窗口重新钉回底层（代次计数避免拖动中途打架）
-fn schedule_pin(app: tauri::AppHandle, id: String) {
-    let gen = {
-        app.state::<AppState>()
-            .pin_gen
-            .fetch_add(1, Ordering::Relaxed)
-            + 1
-    };
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(320));
-        // 应用退出后 state 已释放，直接结束线程（防闪退）
-        let Some(state) = app.try_state::<AppState>() else {
-            return;
-        };
-        if state.pin_gen.load(Ordering::Relaxed) == gen {
-            if let Some(w) = app.get_webview_window(&boxwin::label_of(&id)) {
-                let _ = winutil::pin_to_bottom(&w);
-            }
-        }
-    });
-}
-
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let label = window.label().to_string();
-    let is_box = label.starts_with("box-");
     let is_deck = label == deckwin::LABEL;
-    if !is_box && !is_deck && label != "main" {
+    if !is_deck && label != "main" {
         return;
     }
     match event {
@@ -463,57 +480,6 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
                     cfg.deck.y = pos.y as f64 / scale;
                 }
                 state.geom_dirty.store(true, Ordering::Relaxed);
-                return;
-            }
-            if !is_box {
-                return;
-            }
-            let id = label.trim_start_matches("box-").to_string();
-            let scale = window.scale_factor().unwrap_or(1.0);
-            let app = window.app_handle();
-            let state = app.state::<AppState>();
-            {
-                let mut cfg = state.config_write();
-                if let Some(b) = cfg.boxes.iter_mut().find(|b| b.id == id) {
-                    b.x = pos.x as f64 / scale;
-                    b.y = pos.y as f64 / scale;
-                }
-            }
-            state.geom_dirty.store(true, Ordering::Relaxed);
-            schedule_pin(app.clone(), id);
-        }
-        WindowEvent::Resized(size) => {
-            if !is_box {
-                return;
-            }
-            // 用户拖拽窗口边缘/右下角手柄调整尺寸 → 持久化宽高（逻辑像素）。
-            // 收起态窗口高度恒为 COLLAPSED_H，此时不能把展开高度写坏 → 只更新 w。
-            let id = label.trim_start_matches("box-").to_string();
-            let scale = window.scale_factor().unwrap_or(1.0);
-            let app = window.app_handle();
-            let state = app.state::<AppState>();
-            {
-                let mut cfg = state.config_write();
-                if let Some(b) = cfg.boxes.iter_mut().find(|b| b.id == id) {
-                    b.w = (size.width as f64 / scale).round();
-                    if !b.collapsed {
-                        b.h = (size.height as f64 / scale).round();
-                    }
-                }
-            }
-            state.geom_dirty.store(true, Ordering::Relaxed);
-        }
-        WindowEvent::Focused(focused) => {
-            if *focused && is_box {
-                // 点击盒子后短暂浮起，随即回到桌面层
-                let app = window.app_handle().clone();
-                let lbl = label.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(160));
-                    if let Some(w) = app.get_webview_window(&lbl) {
-                        let _ = winutil::pin_to_bottom(&w);
-                    }
-                });
             }
         }
         WindowEvent::CloseRequested { api, .. } => {
@@ -521,18 +487,6 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
                 // 月台：关闭=隐藏（常驻小组件；Alt+F4 / 系统关闭请求都不退出）
                 api.prevent_close();
                 let _ = window.hide();
-            } else if is_box {
-                // 盒子：关闭=隐藏（小组件常驻）
-                api.prevent_close();
-                let _ = window.hide();
-                let id = label.trim_start_matches("box-").to_string();
-                let app = window.app_handle();
-                let state = app.state::<AppState>();
-                if let Some(b) = state.config_write().boxes.iter_mut().find(|b| b.id == id) {
-                    b.visible = false;
-                }
-                state.persist_config().ok();
-                let _ = app.emit("scan-changed", ());
             } else {
                 // 主面板：按用户设置的关闭行为（最小化到托盘 / 结束进程）
                 let exit = window
