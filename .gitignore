@@ -27,6 +27,7 @@ tauri.conf.*.json
 
 # ── 运行时本地文件（exe 同目录降级产物 / 本地覆写配置）──
 webview-data/
+puredesk-low/   # 低完整性场景专用的 WebView2 数据目录（exe 同级，本进程创建）
 *.local.json
 moves.jsonl
 

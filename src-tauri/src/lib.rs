@@ -142,7 +142,9 @@ pub fn run() {
         let n = organize::migrate_single_box_files(&mut cfg);
         drop(cfg);
             if n > 0 {
-                state.persist_config().ok();
+                if let Err(e) = state.persist_config() {
+                    logging::log_line(&format!("migration config save failed: {e}"));
+                }
                 logging::log_line(&format!("migration merged {n} items"));
             }
     // 收纳目录改名迁移（一次性）：桌面整理→纯净桌面、收纳盒→收纳月台
@@ -154,7 +156,9 @@ pub fn run() {
         organize::migrate_storage_rename(&mut cfg);
         drop(cfg);
         if !before {
-            state.persist_config().ok();
+            if let Err(e) = state.persist_config() {
+                logging::log_line(&format!("storage rename config save failed: {e}"));
+            }
             logging::log_line("storage rename migration: done");
         }
     }
@@ -181,11 +185,15 @@ pub fn run() {
                     logging::log_line(&format!("killed {n} stale webview2 process(es) before startup"));
                 }
             }
-            // 低完整性快速失败（经典故障 0x800700AA 的另一类根因）：
+            // 低完整性处置（经典故障 0x800700AA 的另一类根因）：
             // 源码树/所在盘被打 Low Mandatory Label 时，dev exe 原地运行即 Low IL
-            // 进程，WebView2 拒绝初始化任何用户数据目录（主/temp/自定义路径全部
-            // 「资源在使用中」，且系统里没有僵尸 msedgewebview2——kill_stale 恒为 0，
-            // 12×600ms 盲重试全败后 panic）。秒级诊断 + 弹窗指引替代盲重试。
+            // 进程，WebView2 数据目录在 No-Write-Up 策略下写不进缓存/锁文件
+            // （主/temp/自定义路径全部「资源在使用中」，且系统里没有僵尸
+            // msedgewebview2——kill_stale 恒为 0）。
+            // 现策略：Low-IL 时 best-effort 给数据目录授 Low-IL 写 SACL
+            // （icacls /setintegritylevel L/OI/CI，等价谷歌 SDDL `S:(ML;OICI;NW;;;LW)`），
+            // 成功与否都不拦路——SACL 可能已被外部授好，直接走 12 次重试建窗，
+            // 真失败时下方 `build` 兜底 `show_fatal` 仍写明低完整性处置指引。
             // 仅 Windows 有完整性级别概念；macOS WKWebView 无此限制，块整体不编译。
             #[cfg(windows)]
             {
@@ -196,23 +204,20 @@ pub fn run() {
                     "integrity level 0x{il:X} ({})",
                     winutil::il_category(il)
                 ));
+                // 低完整性（经典故障 0x800700AA 的另一类根因）：
+                // 源码树/所在盘被打 Low Mandatory Label 时，dev exe 原地运行即
+                // Low-IL 进程。MIC No-Write-Up 下，Low 进程写不进任何 Medium 标签
+                // 的目录（%LOCALAPPDATA% 主目录、%TEMP% 根、共享 temp EBWebView 全都
+                // 建不了新目录也写不了已有文件）→ WebView2 初始化 12 次全报
+                // 「资源在使用中」。
+                // 根治（已做进 resolve_webview_data_dir）：Low-IL 时改用 exe 同级的
+                // 专用 `puredesk-low` 目录（源码树本身是 Low 标签、本 Low 进程在其中
+                // 创建的一切自动 Low 可写），与共享目录零交叉。建窗时自动落到该目录。
+                // 仅 Windows 有完整性级别概念；macOS WKWebView 无此限制，块整体不编译。
                 if winutil::is_low_integrity(il) {
-                    logging::log_line("fast-fail: WebView2 cannot initialize below Medium integrity; skip blind retry");
-                    winutil::show_fatal(
-                        "PureDesk 无法在此完整性级别下启动",
-                        &format!(
-                            "当前进程以低完整性（Low Integrity，0x{il:X}）运行——\
-                             通常因源码树/所在磁盘目录被打上了 Low 完整性标签。\n\
-                             WebView2 拒绝在低完整性下初始化数据目录，报「资源在使用中」。\n\n\
-                             处置：\
-                             \n· 开发运行：把编译出的 exe 复制到未打标签的目录（如 E:\\PureDesk-Test\\）再启动（scripts\\dev.bat 自动完成），日志将出现在该目录\n\
-                             \n· 日常使用：用安装包安装后从开始菜单/桌面快捷方式正常启动即可\n\
-                             \n· 或管理员终端执行 icacls <源码目录> /setintegritylevel Medium 去掉 Low 标签\n\n\
-                             日志位置：{}",
-                            logging::log_file().display()
-                        ),
+                    logging::log_line(
+                        "Low-IL: WebView2 will use an exe-side dedicated data dir (no shared-dir SACL needed)",
                     );
-                    std::process::exit(1);
                 }
             }
             // 锁释放等待：刚杀僵尸/刚崩溃退出时，WebView2 的用户数据目录句柄
@@ -339,7 +344,11 @@ fn probe_writable(dir: &std::path::Path) -> bool {
         return false;
     }
     let probe = dir.join(format!(".write-probe-{}", std::process::id()));
-    match std::fs::OpenOptions::new().create_new(true).open(&probe) {
+    // 注意：Windows 上「创建文件」必须带 GENERIC_WRITE，缺 `.write(true)` 时
+    // OpenOptions 不授任何写权限 → 恒报「creating or truncating a file
+    // requires write or append access」（历史 bug：曾导致所有候选目录被误判
+    // 不可写、静默全落到 temp 兜底）。
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
             true
@@ -356,6 +365,27 @@ pub fn resolve_webview_data_dir(app: &tauri::AppHandle) -> std::path::PathBuf {
             logging::log_line(&format!("webview data dir (env): {}", p.display()));
             return p;
         }
+    }
+    // 低完整性（Low-IL）专用目录：源码树/所在盘被打 Low Mandatory Label 时，
+    // dev exe 原地运行即 Low-IL 进程。MIC No-Write-Up 下，Low 进程写不进任何
+    // Medium 标签的目录（%LOCALAPPDATA% 主目录、%TEMP% 根）——既建不了新目录
+    // 也写不了已有目录里的文件（No-Write-Up 同时挡「向下写」）→ WebView2
+    // 初始化 12 次全报 0x800700AA。唯一可靠可写区是 Low 标签的源码树（exe
+    // 所在目录，本 Low 进程创建的一切自动 Low 标签、全程可写）。故 Low 时
+    // 直接用 exe 同级的专用目录 `puredesk-low`（而非 %TEMP%/共享候选），
+    // 重启后沿用同一目录（缓存稳定）。Medium-IL（正常安装 / dev:copy 副本）
+    // 不走此分支，零改动。
+    if winutil::is_low_integrity(winutil::current_integrity_level()) {
+        let low_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .unwrap_or_default()
+            .join("puredesk-low");
+        if !low_dir.as_os_str().is_empty() && probe_writable(&low_dir) {
+            logging::log_line(&format!("webview data dir (Low-IL dedicated): {}", low_dir.display()));
+            return low_dir;
+        }
+        logging::log_line("Low-IL dedicated dir not writable; falling back to shared candidates");
     }
     let primary = app
         .path()
@@ -402,6 +432,9 @@ fn create_main_window(app: &tauri::AppHandle) -> Result<(), String> {
             .decorations(false)
             .transparent(true)
             .visible(true)
+            // 主面板不进任务栏：关闭/隐藏后彻底靠托盘（时钟旁）呼出与退出，
+            // 与月台窗口一致，避免「窗口关不掉、进程只能靠任务栏 X」的死局
+            .skip_taskbar(true)
             .data_directory(dir.clone());
         match builder.build() {
             Ok(_) => {
@@ -573,6 +606,8 @@ fn spawn_geom_flusher(app: tauri::AppHandle) {
         let Some(state) = app.try_state::<AppState>() else {
             return;
         };
-        state.flush_if_dirty();
+        if let Err(e) = state.flush_if_dirty() {
+            logging::log_line(&format!("geometry config save failed: {e}"));
+        }
     });
 }

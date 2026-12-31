@@ -36,10 +36,16 @@ PureDesk 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格�
   - **穿透自动低透明度**（`DeckCfg.passthroughOpacity`，缺省 0.4）：开启鼠标穿透时月台自动降到「幽灵浮层」透明度（可单独调 0.1–1.0），关闭穿透时仍用常规透明度；前端按当前模式套用 `--deck-opacity`
 - **修复收纳架无图标（根因）**：图标提取 `GetDIBits` 前漏了 `SelectObject`（位图必须先选中到内存 DC 才能读像素），导致所有文件/应用图标提取失败、收纳架卡片全退化为扩展名文字徽章；新增 `test_icon_extraction_returns_png` 回归测试锁死
 - **启动「经典故障」0x800700AA 双根因加固（本次定位）**：
-  - **低完整性快速失败诊断**：`E:\codespace` 等源码树被打 **Low Mandatory Label** 时，dev exe 原地运行即低完整性进程，WebView2 拒绝初始化**任何**用户数据目录（主目录/temp 降级/自定义路径全报「资源在使用中」，且系统里**没有**僵尸 `msedgewebview2` 进程——`kill_stale_webview2` 恒报 killed 0，12×600ms 盲重试全败后 panic）。现启动时 `current_integrity_level()` 检测令牌 IL（复用 `Win32_Security` 既有依赖、非 Windows 存根 0），**低完整性秒级 `show_fatal` 弹窗指引**（复制到 Medium-IL 位置运行 / icacls 去标签 / 正常安装运行）而非盲重试；macOS 无此概念，块整体 `#[cfg(windows)]` 不编译
+  - **低完整性快速失败诊断**：`E:\codespace` 等源码树被打 **Low Mandatory Label** 时，dev exe 原地运行即低完整性进程，WebView2 拒绝初始化**任何**用户数据目录（主目录/temp 降级/自定义路径全报「资源在使用中」，且系统里**没有**僵尸 `msedgewebview2` 进程——`kill_stale_webview2` 恒报 killed 0，12×600ms 盲重试全败后 panic）。现启动时 `current_integrity_level()` 检测令牌 IL（复用 `Win32_Security` 既有依赖、非 Windows 存根 0），日志记录 IL 供诊断
+  - **Low-IL 专用 WebView2 数据目录（决定性实验定位的真根因修复）**：MIC No-Write-Up 下 Low 进程**写不进任何 Medium 标签目录**（`%TEMP%` 根、`%LOCALAPPDATA%`、共享 temp EBWebView 均为 Medium 创建），且残留的 Medium 标签旧文件/锁 Low 进程**连删除都做不了**——授 SACL（`icacls /setintegritylevel L/OI/CI`）对已存在的 Medium 文件无效（实测证伪 SACL 路线）。现 `resolve_webview_data_dir` 检测到低完整性时**绕开全部共享候选**，落到 exe 同级的 `puredesk-low/` 专用目录（源码树本身 Low 标签、本进程创建的一切自动 Low 可写），重启复用同一目录（缓存稳定）；Medium-IL（正常安装 / `dev:copy` 副本）不走此分支零改动。决定性实验：Low-IL 原地连启两次（含重启复用缓存）+ Medium-IL 回归均通过
+  - **修复 `probe_writable` 历史潜伏 bug**：探测可写时 `OpenOptions` 漏 `.write(true)`，Windows 上「建文件」无写权限位恒失败 → 所有候选目录被误判不可写、静默全落到 temp 兜底（此前 `PUREDESK_DATA_DIR` 传参「不生效」的真相）。现补上写权限位
   - **僵尸清理后 1.5s 锁释放等待**：刚杀僵尸/刚崩溃退出时 WebView2 句柄释放有延迟，立即建窗仍可能撞 0x800700AA，补一行等待日志（仅 Windows）
   - **dev 热启动副本工作流**：新增 `scripts/dev.bat`（`npm run dev:copy`）——编译 debug + 复制到 `E:\PureDesk-Test`（Medium 完整性）启动，vite 前端热重载不变；普通 Windows 环境与 macOS 仍直接 `npm run tauri dev`
 - 新增单测：`test_il_category` 完整性级别阈值分类（Low=0x1000 / Medium=0x2000 / High=0x3000 / System=0x4000）与「非 0 且 < 0x2000」判定式
+- **Low-IL 设置保存修复**：配置路径不再只靠 `create_dir_all` 判定，而会实测配置文件/目录的写权限；Low-IL 或 AppData 写失败时自动使用 exe 同级 `puredesk-config.json`，首次降级迁移已有配置避免重置。保存/读取错误带路径记录，启动迁移与几何落盘错误也不再静默丢弃
+- **任务栏图标更新修复**：`build.rs` 将 `icon.ico` 等资源加入 Cargo 重建依赖，`npm run icon` 更换图标后自动重编译 `puredesk.exe`；已验证 exe 内嵌 32×32 图标与新资源逐像素一致
+- **主面板不进任务栏（skip_taskbar）**：主面板窗口补上 `.skip_taskbar(true)`（月台窗口原本就有），关闭/隐藏后彻底靠时钟旁的系统托盘呼出（左键「显示主面板」/ Ctrl+Alt+D）与退出（右键「退出 PureDesk」），消除「窗口关不掉、进程只能靠任务栏 X 结束」的死局；已用 `ITaskbarList::WindowToTab` 只读探测验证两窗 `pTab=NULL`（无任务栏按钮）
+- **Low-IL 托盘图标不可见（观测 + 处置）**：Low-IL 原地运行（`E:\codespace` 树，IL=0x1000）时 `setup: tray ok` 照常打出但 Explorer 不渲染托盘图标（`Shell_NotifyIcon` 被低完整性限制），主面板又已 skip_taskbar → 一度出现「既无任务栏按钮、也无托盘图标」的退出死局。Medium-IL 副本（`npm run dev:copy`，`E:\PureDesk-Test`，IL=0x2000）托盘图标正常。dev 工作流以 `dev:copy` 为准，Low-IL 原地仅作快速编译验证
 
 ### 计划（下一轮）
 - **MCP 能力分析**：评估 PureDesk 作为 MCP 服务端（把「扫描/整理/收纳/还原/月台控制」暴露为 MCP tools 供 Claude/Cursor 等调用）的可行性——现有 `tauri::command` 命令面与 MCP 工具集高度同构，缺的只是一层 stdio JSON-RPC 适配；结论与方案见本轮交付说明

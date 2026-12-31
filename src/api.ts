@@ -32,9 +32,9 @@ export interface DeckCfg {
   /** 胶囊左上角（逻辑像素）；0,0 表示未定位，由后端按主屏顶部居中计算 */
   x: number;
   y: number;
-  /** 主题主色（如 "#4f6fd0"）；null=默认月光靛蓝 */
+  /** 主题主色（如 "#FCF4E8"）；null=默认月光靛蓝 */
   accent?: string | null;
-  /** 主题副色（如 "#2ea9c7"）；null=默认 */
+  /** 主题副色（如 "#608478"）；null=默认 */
   accent2?: string | null;
   /** 月台整体透明度 0.2..1.0；缺省=1.0（不透明） */
   opacity?: number;

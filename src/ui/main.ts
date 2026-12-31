@@ -565,9 +565,9 @@ function renderSettings(): void {
     <div class="form-row">
       <label>主题主色 <em>用于徽记/徽章/高亮</em></label>
       <div class="deck-colors">
-        <input class="in color" type="color" id="set-deck-accent" value="${config.deck.accent ?? "#4f6fd0"}" data-preview="set-deck-accent">
+        <input class="in color" type="color" id="set-deck-accent" value="${config.deck.accent ?? "#FCF4E8"}" data-preview="set-deck-accent">
         <span>主色</span>
-        <input class="in color" type="color" id="set-deck-accent2" value="${config.deck.accent2 ?? "#2ea9c7"}" data-preview="set-deck-accent2">
+        <input class="in color" type="color" id="set-deck-accent2" value="${config.deck.accent2 ?? "#608478"}" data-preview="set-deck-accent2">
         <span>副色</span>
       </div>
     </div>

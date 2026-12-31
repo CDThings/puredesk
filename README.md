@@ -1,9 +1,9 @@
 # PureDesk · 桌面收纳
 
 <p align="center">
-  <a href="https://github.com/CDThings/puredesk/releases/latest"><img src="https://img.shields.io/github/v/release/CDThings/puredesk?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=5b8cff" alt="Release"></a>
+  <a href="https://github.com/CDThings/puredesk/releases/latest"><img src="https://img.shields.io/github/v/release/CDThings/puredesk?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=608478" alt="Release"></a>
   <a href="https://github.com/CDThings/puredesk/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/CDThings/puredesk/build.yml?branch=main&label=CI" alt="CI"></a>
-  <a href="https://github.com/CDThings/puredesk/releases"><img src="https://img.shields.io/github/downloads/CDThings/puredesk/total?label=%E4%B8%8B%E8%BD%BD&color=38d0ec" alt="Downloads"></a>
+  <a href="https://github.com/CDThings/puredesk/releases"><img src="https://img.shields.io/github/downloads/CDThings/puredesk/total?label=%E4%B8%8B%E8%BD%BD&color=F26B50" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20macOS-0078d4" alt="Platform">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/CDThings/puredesk" alt="License"></a>
 </p>
@@ -279,8 +279,12 @@ npm install
 npm run tauri dev
 #    · macOS / 普通 Windows：直接上条命令即可（原地运行）
 #    · 源码树所在磁盘被打 Low 完整性标签（Windows 特殊环境，如带
-#      Mandatory Label\Low 的代码目录）时，原地运行会让 WebView2 报
-#      「资源在使用中」；改用热启动副本工作流：
+#      Mandatory Label\Low 的代码目录）时：现可**原地热更新**（v0.4 起
+#      启动自动检测 Low-IL，把 WebView2 数据目录切到 exe 同级的专用
+#      `puredesk-low/` 目录，绕开 No-Write-Up 对共享 Medium 目录的封锁；
+#      设置 JSON 同样实测写权限，Low-IL 时落到 exe 同级 `puredesk-config.json`
+#      并自动迁移已有配置，不再报「资源在使用中」或「保存失败」）；若仍撞 0x800700AA（如 WebView2 Runtime
+#      本身需修复），退回热启动副本工作流：
 npm run dev:copy   # 编译 + 复制到 E:\PureDesk-Test（Medium 完整性）再启动，前端仍热重载
 
 
@@ -319,7 +323,7 @@ npm run build
 | --- | --- | --- |
 | `scripts/install.ps1` | 把 release exe 装到 `%LOCALAPPDATA%\Programs\PureDesk`、修完整性标签、建桌面快捷方式；`-ScheduledTask` 才注册计划任务（默认不注册） | 普通用户 |
 | `scripts/fix-smartscreen.ps1` | 自动定位本机 exe：清网络标记、修 Low 标签、打印各候选位置的日志；`-QuietAllSmartScreen` 才改全局 SmartScreen（需管理员，默认不执行） | 普通用户 / 可选管理员 |
-| `scripts/gen-icon.mjs` | 重新生成 `assets/icon.png`（零依赖手写 PNG 编码） | 无 |
+| `scripts/gen-icon.mjs` | 通过 `npm run icon` 生成主图标及全平台图标；Cargo 自动重建 exe 并更新任务栏图标 | 无 |
 | `scripts/drag-experiment.ps1` | 开发者调试用：模拟鼠标把桌面图标拖进盒子，验证 OLE 拖放链路 | 开发 |
 | `scripts/dev.bat` | Windows 开发热启动副本工作流（`npm run dev:copy`）：编译 + 复制到 `E:\PureDesk-Test`（Medium 完整性）启动；源码树带 Low 完整性标签时专用 | 开发 |
 

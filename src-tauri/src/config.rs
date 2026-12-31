@@ -2,7 +2,7 @@
 //! 持久化到 `%APPDATA%\com.puredesk.app\config.json`。
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const APP_ID: &str = "com.puredesk.app";
 /// 桌面上的收纳根目录名（未自定义存储位置时使用）
@@ -104,10 +104,10 @@ pub struct DeckCfg {
     /// 胶囊左上角（逻辑像素）；0,0 表示未定位，窗口创建时按主屏顶部居中计算
     pub x: f64,
     pub y: f64,
-    /// 主题主色（如 "#4f6fd0"）；None=使用默认月光靛蓝
+    /// 主题主色（如 "#FCF4E8"）；None=使用默认月光靛蓝
     #[serde(default)]
     pub accent: Option<String>,
-    /// 主题副色（如 "#2ea9c7"，用于徽章/渐变）；None=默认
+    /// 主题副色（如 "#608478"，用于徽章/渐变）；None=默认
     #[serde(default)]
     pub accent2: Option<String>,
     /// 月台整体透明度（0.2..1.0）；1=不透明，老配置缺省视为 1.0
@@ -275,7 +275,7 @@ impl Default for Config {
                     c.enabled = false;
                     c.show_box = false;
                 }
-                let mut inbox = Category::new_custom("inbox", DEFAULT_INBOX_FOLDER, DEFAULT_INBOX_FOLDER, "#5b8cff");
+                let mut inbox = Category::new_custom("inbox", DEFAULT_INBOX_FOLDER, DEFAULT_INBOX_FOLDER, "#608478");
                 inbox.is_other = true;
                 inbox.built_in = true; // 兜底盒视为内置，不可删（可停用/隐藏）
                 cats.insert(0, inbox);
@@ -292,56 +292,135 @@ impl Default for Config {
 
 pub fn default_categories() -> Vec<Category> {
     vec![
-        Category::new("apps", "应用", "应用", "#5b8cff", &["lnk", "exe", "url", "msi", "bat", "cmd", "scr", "appref-ms"], false, false, true),
-        Category::new("docs", "文档", "文档", "#34c77b", &["doc", "docx", "pdf", "txt", "md", "xls", "xlsx", "ppt", "pptx", "csv", "wps", "et", "dps", "rtf", "odt", "ods", "odp", "xmind", "epub", "mobi", "chm", "log", "json", "xml"], false, false, true),
+        Category::new("apps", "应用", "应用", "#608478", &["lnk", "exe", "url", "msi", "bat", "cmd", "scr", "appref-ms"], false, false, true),
+        Category::new("docs", "文档", "文档", "#608478", &["doc", "docx", "pdf", "txt", "md", "xls", "xlsx", "ppt", "pptx", "csv", "wps", "et", "dps", "rtf", "odt", "ods", "odp", "xmind", "epub", "mobi", "chm", "log", "json", "xml"], false, false, true),
         Category::new("images", "图片", "图片", "#f5a623", &["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "tif", "tiff", "psd", "ai", "heic", "heif", "raw", "avif", "cr2", "nef"], false, false, true),
-        Category::new("videos", "视频", "视频", "#ff5f5f", &["mp4", "mkv", "avi", "mov", "wmv", "flv", "rmvb", "m4v", "webm", "mpg", "mpeg", "3gp", "ts", "vob"], false, false, true),
+        Category::new("videos", "视频", "视频", "#F26B50", &["mp4", "mkv", "avi", "mov", "wmv", "flv", "rmvb", "m4v", "webm", "mpg", "mpeg", "3gp", "ts", "vob"], false, false, true),
         Category::new("audio", "音频", "音频", "#a86bff", &["mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "ape", "mid", "opus"], false, false, true),
-        Category::new("archives", "压缩包", "压缩包", "#ff9f43", &["zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab", "jar", "gho", "zst", "lz4"], false, false, true),
+        Category::new("archives", "压缩包", "压缩包", "#F26B50", &["zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab", "jar", "gho", "zst", "lz4"], false, false, true),
         Category::new("folders", "文件夹", "文件夹", "#00b8d9", &[], true, false, true),
         Category::new("others", "其他", "其他", "#8a97a6", &[], false, true, true),
     ]
+}
+
+/// 实测配置文件/目录可写，而非只检查目录是否已存在。
+/// Low-IL 在 No-Write-Up 策略下可以读取 Medium 目录，但无法向其中写文件。
+fn probe_config_file(path: &Path) -> bool {
+    if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if std::fs::create_dir_all(dir).is_err() {
+            return false;
+        }
+    }
+    if path.exists() {
+        // append 不改写原文件，仅验证 Low-IL 是否能打开既有配置。
+        return std::fs::OpenOptions::new()
+            .write(true)
+            .append(true)
+            .open(path)
+            .is_ok();
+    }
+    let name = path
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("config"))
+        .to_string_lossy();
+    let probe = path.with_file_name(format!(".{name}.write-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn exe_config_fallback() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .parent()
+        .map(|dir| dir.join("puredesk-config.json"))
 }
 
 pub fn config_path() -> PathBuf {
     static RESOLVED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     RESOLVED
         .get_or_init(|| {
-            // 便携模式：PUREDESK_CONFIG 可指定配置文件路径
-            if let Ok(p) = std::env::var("PUREDESK_CONFIG") {
-                let p = p.trim();
-                if !p.is_empty() {
-                    return PathBuf::from(p);
-                }
-            }
+            // 便携模式：PUREDESK_CONFIG 可指定配置文件路径；仍需实测可写。
+            let explicit = std::env::var("PUREDESK_CONFIG")
+                .ok()
+                .map(|p| PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty());
             let base = std::env::var("APPDATA")
                 .map(PathBuf::from)
                 .ok()
                 .or_else(dirs::config_dir)
                 .unwrap_or_else(|| PathBuf::from("."));
-            let primary_dir = base.join(APP_ID);
-            if std::fs::create_dir_all(&primary_dir).is_ok() {
-                return primary_dir.join("config.json");
-            }
-            // %APPDATA% 不可写（受限环境）：降级到 exe 同目录
-            if let Ok(exe) = std::env::current_exe() {
-                if let Some(dir) = exe.parent() {
-                    let fallback = dir.join("puredesk-config.json");
-                    if std::fs::OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(&fallback)
-                        .is_ok()
-                    {
-                        crate::logging::log_line(&format!(
-                            "config fallback (exe dir): {}",
-                            fallback.display()
-                        ));
-                        return fallback;
-                    }
+            let primary = base.join(APP_ID).join("config.json");
+            let preferred = explicit.clone().unwrap_or_else(|| primary.clone());
+            let low_il = crate::winutil::is_low_integrity(
+                crate::winutil::current_integrity_level(),
+            );
+
+            if let Some(p) = explicit {
+                if probe_config_file(&p) {
+                    crate::logging::log_line(&format!("config path (portable): {}", p.display()));
+                    return p;
+                }
+                crate::logging::log_line(&format!(
+                    "config path (portable) not writable: {}; using exe fallback",
+                    p.display()
+                ));
+            } else {
+                let primary_writable = probe_config_file(&primary);
+                if !low_il && primary_writable {
+                    crate::logging::log_line(&format!("config path (AppData): {}", primary.display()));
+                    return primary;
+                }
+                if low_il {
+                    crate::logging::log_line(&format!(
+                        "Low-IL config: AppData is not writable ({}), using exe fallback",
+                        primary.display()
+                    ));
+                } else {
+                    crate::logging::log_line(&format!(
+                        "config path (AppData) not writable: {}; using exe fallback",
+                        primary.display()
+                    ));
                 }
             }
-            primary_dir.join("config.json")
+
+            // exe 同目录在 Low-IL 源码树中可写；首次降级时迁移旧配置，避免重置用户设置。
+            if let Some(fallback) = exe_config_fallback() {
+                if probe_config_file(&fallback) {
+                    if preferred.exists() && !fallback.exists() {
+                        match std::fs::copy(&preferred, &fallback) {
+                            Ok(_) => crate::logging::log_line(&format!(
+                                "config fallback migrated existing settings from {}",
+                                preferred.display()
+                            )),
+                            Err(e) => crate::logging::log_line(&format!(
+                                "config fallback migration failed from {}: {e}",
+                                preferred.display()
+                            )),
+                        }
+                    }
+                    crate::logging::log_line(&format!(
+                        "config path (exe fallback): {}",
+                        fallback.display()
+                    ));
+                    return fallback;
+                }
+            }
+
+            // 最后仍保留首选路径，save 会带路径返回明确错误。
+            if probe_config_file(&preferred) {
+                crate::logging::log_line(&format!("config path (writable): {}", preferred.display()));
+            }
+            preferred
         })
         .clone()
 }
@@ -363,7 +442,8 @@ pub fn from_json(s: &str) -> Config {
 }
 
 pub fn load() -> Config {
-    match std::fs::read_to_string(config_path()) {
+    let path = config_path();
+    match std::fs::read_to_string(&path) {
         Ok(s) => {
             let mut cfg = from_json(&s);
             // 合并新增的默认排除项（老配置升级时自动获得新规则）
@@ -388,17 +468,25 @@ pub fn load() -> Config {
             }
             cfg
         }
-        Err(_) => Config::default(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
+        Err(e) => {
+            crate::logging::log_line(&format!(
+                "config load failed: {} ({e})",
+                path.display()
+            ));
+            Config::default()
+        }
     }
 }
 
 pub fn save(cfg: &Config) -> Result<(), String> {
     let p = config_path();
     if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("create config directory {}: {e}", dir.display()))?;
     }
     let s = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(&p, s).map_err(|e| e.to_string())
+    std::fs::write(&p, s).map_err(|e| format!("write config {}: {e}", p.display()))
 }
 
 /// 清理文件夹名中的非法字符（Windows 文件名限制）
@@ -463,6 +551,25 @@ mod tests {
         // 新键优先于旧键（旧键被忽略）
         let cfg2 = from_json(r#"{"deck":{"enabled":false,"x":9.0,"y":1.0},"island":{"enabled":true,"x":5.0,"y":2.0}}"#);
         assert!(!cfg2.deck.enabled && cfg2.deck.x == 9.0, "deck 键应优先");
+    }
+
+    #[test]
+    fn test_probe_existing_config_preserves_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let original = r#"{"deck":{"enabled":true}}"#;
+        std::fs::write(&path, original).unwrap();
+        assert!(probe_config_file(&path));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn test_probe_new_config_cleans_probe_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("config.json");
+        assert!(probe_config_file(&path));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 0);
     }
 
     #[test]

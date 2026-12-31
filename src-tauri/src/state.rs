@@ -72,11 +72,17 @@ impl AppState {
         config::save(&cfg)
     }
 
-    /// 配置文件的合并保存：仅在标记为脏时写盘（供几何刷新线程调用）
-    pub fn flush_if_dirty(&self) {
+    /// 配置文件落盘；失败时保留脏标记，下一次刷新继续重试。
+    pub fn flush_if_dirty(&self) -> Result<(), String> {
         if self.geom_dirty.swap(false, std::sync::atomic::Ordering::Relaxed) {
             let cfg = self.config_read().clone();
-            let _ = config::save(&cfg);
+            let result = config::save(&cfg);
+            if result.is_err() {
+                self.geom_dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            result
+        } else {
+            Ok(())
         }
     }
 }

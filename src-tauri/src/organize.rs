@@ -512,7 +512,7 @@ pub fn migrate_single_box_files(cfg: &mut Config) -> usize {
             "inbox",
             crate::config::DEFAULT_INBOX_FOLDER,
             crate::config::DEFAULT_INBOX_FOLDER,
-            "#5b8cff",
+            "#608478",
         );
         inbox.is_other = true;
         cfg.categories.insert(0, inbox);
@@ -931,7 +931,7 @@ mod tests {
             categories: {
                 let mut cats = default_categories();
                 let mut inbox =
-                    crate::config::Category::new_custom("inbox", "收纳盒", "收纳盒", "#5b8cff");
+                    crate::config::Category::new_custom("inbox", "收纳盒", "收纳盒", "#608478");
                 inbox.is_other = true;
                 cats.insert(0, inbox);
                 cats
@@ -1046,11 +1046,11 @@ mod tests {
         // 使未知扩展名 classify 返回 None，从而落入 inbox 兜底分支。
         let mut cats = vec![
             {
-                let mut docs = crate::config::Category::new_custom("docs", "文档", "文档", "#34c77b");
+                let mut docs = crate::config::Category::new_custom("docs", "文档", "文档", "#608478");
                 docs.exts = vec!["pdf".into(), "txt".into()];
                 docs
             },
-            crate::config::Category::new_custom("inbox", "收纳月台", "收纳月台", "#5b8cff"),
+            crate::config::Category::new_custom("inbox", "收纳月台", "收纳月台", "#608478"),
             {
                 let mut others = crate::config::Category::new_custom("others", "其他", "其他", "#8a97a6");
                 others.is_other = true;

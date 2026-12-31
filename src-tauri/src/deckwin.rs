@@ -232,7 +232,9 @@ pub fn sync(app: &AppHandle) -> Result<(), String> {
             cfgw.deck.x = x;
             cfgw.deck.y = y;
             drop(cfgw);
-            state.persist_config().ok();
+            if let Err(e) = state.persist_config() {
+                crate::logging::log_line(&format!("initial deck position save failed: {e}"));
+            }
         }
     }
 
