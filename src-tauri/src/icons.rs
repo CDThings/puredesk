@@ -95,7 +95,8 @@ unsafe fn render_iconinfo(
     ii: &windows_sys::Win32::UI::WindowsAndMessaging::ICONINFO,
 ) -> Option<Vec<u8>> {
     use windows_sys::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, DeleteDC, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP,
+        CreateCompatibleDC, DeleteDC, GetDC, GetDIBits, GetObjectW, ReleaseDC, SelectObject,
+        BITMAP,
         BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
     };
 
@@ -119,6 +120,15 @@ unsafe fn render_iconinfo(
 
     let hdc_screen = GetDC(std::ptr::null_mut());
     let hdc_mem = CreateCompatibleDC(hdc_screen);
+    // GetDIBits 只能读「当前选中在 DC 上」的位图——必须先 SelectObject，
+    // 否则返回 0 → 图标全部 None → 前端全量退化为扩展名徽章
+    // （收纳架只见文字、不见图标的根因）。
+    let prev = SelectObject(hdc_mem, hbmp as *mut _);
+    if prev.is_null() {
+        DeleteDC(hdc_mem);
+        ReleaseDC(std::ptr::null_mut(), hdc_screen);
+        return None;
+    }
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
     bi.bmiHeader.biWidth = w;
@@ -136,6 +146,7 @@ unsafe fn render_iconinfo(
         &mut bi,
         DIB_RGB_COLORS,
     );
+    SelectObject(hdc_mem, prev); // 恢复原选位图再销毁 DC
     DeleteDC(hdc_mem);
     ReleaseDC(std::ptr::null_mut(), hdc_screen);
     if lines == 0 {
@@ -161,4 +172,29 @@ unsafe fn render_iconinfo(
         .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
         .ok()?;
     Some(out)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// 回归：GetDIBits 前必须先 SelectObject 位图到内存 DC，
+    /// 否则全链路返回 None → 前端收纳架只剩扩展名徽章（无图标）。
+    /// 用系统 exe（notepad）作探针——它保证有图标，避免测试机
+    /// 上「txt 无关联图标」造成的假阴性。
+    #[test]
+    fn test_icon_extraction_returns_png() {
+        let url = load_icon_data_url(r"C:\Windows\System32\notepad.exe");
+        assert!(
+            url.is_some(),
+            "icon extraction returned None (SelectObject 缺失?)"
+        );
+        let u = url.unwrap();
+        assert!(
+            u.starts_with("data:image/png;base64,"),
+            "bad data-url prefix: {}",
+            &u[..20]
+        );
+        assert!(u.len() > 100, "PNG payload suspiciously short: {}", u.len());
+    }
 }

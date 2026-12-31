@@ -44,6 +44,12 @@ export interface DeckCfg {
   captureHidden?: boolean;
   /** 多屏跟随：光标在另一屏停留 ~450ms 时月台换屏（岛仔 dwell）；缺省关 */
   followDisplay?: boolean;
+  /** 点击展开：悬停不自动展开，点击月台才展开面板；缺省关（=悬停展开） */
+  clickExpand?: boolean;
+  /** 边缘停靠：none/left/right/top/bottom；月台隐藏到该屏边缘，鼠标移到边缘时自动滑出；缺省 none */
+  edgeDock?: "none" | "left" | "right" | "top" | "bottom";
+  /** 穿透开启时使用的更低透明度（缺省 0.4，「幽灵浮层」观感）；穿透关闭时仍用 opacity */
+  passthroughOpacity?: number;
 }
 
 export interface Config {
@@ -155,9 +161,24 @@ export const api = {
   /** 月台外观：主色/副色/透明度/位置（落盘 + 已有窗口即时重定位） */
   setDeckAppearance: (o: { accent?: string; accent2?: string; opacity: number; x: number; y: number }) =>
     invoke<void>("set_deck_appearance", { accent: o.accent ?? null, accent2: o.accent2 ?? null, opacity: o.opacity, x: o.x, y: o.y }),
-  /** 月台行为开关（吸纳岛仔 C/D）：点击穿透 / 截屏隐藏 / 多屏跟随（落盘 + 即时应用） */
-  setDeckBehavior: (o: { passthrough: boolean; captureHidden: boolean; followDisplay: boolean }) =>
-    invoke<void>("set_deck_behavior", { passthrough: o.passthrough, captureHidden: o.captureHidden, followDisplay: o.followDisplay }),
+  /** 月台行为开关（吸纳岛仔 C/D）：部分更新——传 undefined 的项保持当前值。
+   *  穿透/截屏隐藏/多屏跟随/点击展开/边缘停靠/穿透透明度。落盘 + 即时应用。 */
+  setDeckBehavior: (o: {
+    passthrough?: boolean;
+    captureHidden?: boolean;
+    followDisplay?: boolean;
+    clickExpand?: boolean;
+    edgeDock?: "none" | "left" | "right" | "top" | "bottom";
+    passthroughOpacity?: number;
+  }) =>
+    invoke<void>("set_deck_behavior", {
+      passthrough: o.passthrough ?? null,
+      captureHidden: o.captureHidden ?? null,
+      followDisplay: o.followDisplay ?? null,
+      clickExpand: o.clickExpand ?? null,
+      edgeDock: o.edgeDock ?? null,
+      passthroughOpacity: o.passthroughOpacity ?? null,
+    }),
   hideMain: () => invoke<void>("hide_main"),
   quit: () => invoke<void>("quit_app"),
 };

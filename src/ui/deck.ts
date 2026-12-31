@@ -20,6 +20,13 @@ let lastSig = "";
 let collapseTimer = 0;
 let activityTimer = 0;
 let icons: Record<string, string | null> = {};
+// 点击展开模式（config.deck.clickExpand）：悬停不自动展开，点月台才展开。
+// 初始 false（悬停展开），initDeck 拉到 config 后按用户设置更新——
+// 事件处理器每次点击/悬停都读这个变量，所以设置页改了即时生效（无需重启）。
+let clickExpandMode = false;
+// 点击展开模式下，「由点击展开」的标记：为 true 时 mouseleave/失焦不自动收起
+//（用户是主动点开的面板，需再次点月台才收起）
+let clickExpanded = false;
 const SHELF_COLS = 5; // 每行卡片数（岛仔置物架同款 5 卡可视）
 
 export function initDeck(): void {
@@ -63,6 +70,7 @@ export function initDeck(): void {
             <button class="deck-bhv" id="bhv-passthrough" title="鼠标穿透：点击事件穿过月台落到下层（开启后月台点不到，用 Ctrl+Alt+P 切回）">穿透</button>
             <button class="deck-bhv" id="bhv-capture" title="截屏/录屏隐藏：月台不出现在系统截屏/录屏画面中">隐屏</button>
             <button class="deck-bhv" id="bhv-follow" title="多屏跟随：光标在另一屏停留 ~0.45s，月台自动平移过去">跟随</button>
+            <button class="deck-bhv" id="bhv-click" title="点击展开：悬停不自动展开月台，点月台才展开面板">点击</button>
           </span>
           <button class="deck-pin" id="deck-pin" title="钉住面板（移开鼠标也不收起，方便连续拖放）">${svg.pin}</button>
         </div>
@@ -78,19 +86,40 @@ export function initDeck(): void {
     void refresh();
   }).catch(() => {});
 
-  // 月台外观：按 config 套用主色/副色/透明度（重启后恢复用户设置）
+  // 月台外观 + 行为：按 config 套用主色/副色/透明度/点击展开/穿透透明度（重启后恢复）
   void api.getConfig().then((cfg) => {
-    const d = document.getElementById("deck")!;
-    if (cfg.deck.accent) d.style.setProperty("--moonaccent", cfg.deck.accent);
-    if (cfg.deck.accent2) d.style.setProperty("--moonaccent2", cfg.deck.accent2);
-    const op = cfg.deck.opacity ?? 1;
-    d.style.setProperty("--deck-opacity", String(op));
+    applyDeckAppearance(cfg);
   }).catch(() => {});
 
   bind();
   void listen("scan-changed", () => void debouncedRefresh());
   void listen("boxes-changed", () => void debouncedRefresh());
   void listen("organize-report", (e) => onReport(e.payload as OrganizeReport));
+  // 行为开关在设置页被改后即时刷新月台（点击展开/边缘停靠/穿透透明度），无需重启
+  void listen("config-changed", () => void api.getConfig().then(applyDeckAppearance).catch(() => {}));
+}
+
+/** 按 config 套用月台外观与交互模式（外观变量 + 点击展开 + 穿透透明度） */
+function applyDeckAppearance(cfg: {
+  deck: {
+    accent?: string | null;
+    accent2?: string | null;
+    opacity?: number;
+    passthrough?: boolean;
+    passthroughOpacity?: number;
+    clickExpand?: boolean;
+  };
+}): void {
+  const d = document.getElementById("deck");
+  if (!d) return;
+  if (cfg.deck.accent) d.style.setProperty("--moonaccent", cfg.deck.accent);
+  if (cfg.deck.accent2) d.style.setProperty("--moonaccent2", cfg.deck.accent2);
+  // 穿透开启时用更低的「幽灵」透明度（让月台呈非交互浮层观感），否则用常规 opacity
+  const op = cfg.deck.passthrough
+    ? (cfg.deck.passthroughOpacity ?? 0.4)
+    : (cfg.deck.opacity ?? 1);
+  d.style.setProperty("--deck-opacity", String(op));
+  clickExpandMode = !!cfg.deck.clickExpand;
 }
 
 let timer = 0;
@@ -131,10 +160,31 @@ function bind(): void {
   const pill = document.getElementById("deck-pill")!;
   const panel = document.getElementById("deck-panel")!;
 
-  // 悬停展开（"靠近即展开"）：窗口由后端 resize，顶边与中心 x 锚定不动。
-  // mouseenter 先取消待执行的收起，防止 resize 边缘竞态造成闪烁。
-  pill.addEventListener("mouseenter", () => void setExpanded(true));
-  pill.addEventListener("click", () => void api.showMainPanel().catch(() => {}));
+  // 展开逻辑：clickExpandMode（点击展开）开启时，悬停不自动展开，
+  // 必须点月台才展开；关闭时（默认）悬停即展开。
+  pill.addEventListener("mouseenter", () => {
+    if (!clickExpandMode) void setExpanded(true);
+  });
+  pill.addEventListener("click", (e) => {
+    // 点击：
+    //  - 钉住态不重复
+    //  - 点击展开模式：点月台展开面板（再次点月台收起），展开期间不被
+    //    mouseleave 自动收起（需用户主动点别处/再次点月台才收起）
+    //  - 常规模式：点月台打开主面板
+    if (pinned) return;
+    if (clickExpandMode) {
+      e.stopPropagation();
+      if (expanded && !pinned) {
+        clickExpanded = false;
+        void setExpanded(false);
+      } else {
+        clickExpanded = true;
+        void setExpanded(true);
+      }
+      return;
+    }
+    void api.showMainPanel().catch(() => {});
+  });
   root.addEventListener("mouseleave", scheduleCollapse);
   // 点击别处/窗口失焦时收起（双保险；钉住时不收起）
   window.addEventListener("blur", scheduleCollapse);
@@ -198,40 +248,39 @@ function bind(): void {
   // 月台行为快切（吸纳岛仔 C/D）：穿透/截屏隐藏/多屏跟随 三枚小开关，
   // 直接在月台面板底部切换，即时生效 + 落盘；穿透开启后月台不可点，
   // 必须用全局 Ctrl+Alt+P 切回（按钮 tooltip 已注明）
-  const bhvBtns: Array<[string, "passthrough" | "captureHidden" | "followDisplay"]> = [
-    ["bhv-passthrough", "passthrough"],
-    ["bhv-capture", "captureHidden"],
-    ["bhv-follow", "followDisplay"],
-  ];
-  void api.getConfig().then((cfg) => {
-    for (const [id, key] of bhvBtns) {
-      const b = document.getElementById(id);
-      if (!b) continue;
-      b.classList.toggle("on", !!cfg.deck[key]);
-      b.title =
-        key === "passthrough"
-          ? "鼠标穿透：点击事件穿过月台落到下层（开启后月台点不到，用 Ctrl+Alt+P 切回）"
-          : key === "captureHidden"
-            ? "截屏/录屏隐藏：月台不出现在系统截屏/录屏画面中"
-            : "多屏跟随：光标在另一屏停留 ~0.45s，月台自动平移过去";
-      b.addEventListener("click", async () => {
-        const c = await api.getConfig().catch(() => null);
-        if (!c) return;
-        const next = !c.deck[key];
-        await api
-          .setDeckBehavior({
-            passthrough: key === "passthrough" ? next : (c.deck.passthrough ?? false),
-            captureHidden: key === "captureHidden" ? next : (c.deck.captureHidden ?? false),
-            followDisplay: key === "followDisplay" ? next : (c.deck.followDisplay ?? false),
-          })
-          .catch(() => {});
-        b.classList.toggle("on", next);
-        showDeckToast(
-          `${key === "passthrough" ? "鼠标穿透" : key === "captureHidden" ? "截屏隐藏" : "多屏跟随"} 已${next ? "开启" : "关闭"}${key === "passthrough" && next ? "（Ctrl+Alt+P 可切回）" : ""}`,
-        );
-      });
-    }
-  });
+  // 月台行为快切（吸纳岛仔 C/D）：穿透/隐屏/跟随/点击展开，
+// 面板底部一键切换，即时生效 + 落盘；穿透开启后月台不可点，
+// 必须用全局 Ctrl+Alt+P 切回（按钮 tooltip 已注明）
+const bhvBtns: Array<[string, "passthrough" | "captureHidden" | "followDisplay" | "clickExpand", string]> = [
+  ["bhv-passthrough", "passthrough", "鼠标穿透：点击事件穿过月台落到下层（开启后月台点不到，用 Ctrl+Alt+P 切回）"],
+  ["bhv-capture", "captureHidden", "截屏/录屏隐藏：月台不出现在系统截屏/录屏画面中"],
+  ["bhv-follow", "followDisplay", "多屏跟随：光标在另一屏停留 ~0.45s，月台自动平移过去"],
+  ["bhv-click", "clickExpand", "点击展开：悬停不自动展开月台，点月台才展开面板"],
+];
+void api.getConfig().then((cfg) => {
+  for (const [id, key, tip] of bhvBtns) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    b.classList.toggle("on", !!cfg.deck[key]);
+    b.title = tip;
+    b.addEventListener("click", async () => {
+      const c = await api.getConfig().catch(() => null);
+      if (!c) return;
+      const next = !c.deck[key];
+      // 部分更新：只翻转当前项，其余传 undefined（后端保持原值）
+      await api
+        .setDeckBehavior({
+          [key]: next,
+        })
+        .catch(() => {});
+      b.classList.toggle("on", next);
+      const label = key === "passthrough" ? "鼠标穿透" : key === "captureHidden" ? "截屏隐藏" : key === "followDisplay" ? "多屏跟随" : "点击展开";
+      showDeckToast(
+        `${label} 已${next ? "开启" : "关闭"}${key === "passthrough" && next ? "（Ctrl+Alt+P 可切回）" : ""}`,
+      );
+    });
+  }
+});
 
   // 滚轮翻页（三页：收纳架 / 待整理 / 盒子列表；可滚动区域内先滚动）
   panel.addEventListener("wheel", (e) => {
@@ -287,6 +336,9 @@ function togglePin(): void {
 
 function scheduleCollapse(): void {
   if (pinned) return;
+  // 点击展开模式下由点击展开的面板不因「鼠标移开/失焦」自动收起——
+  // 用户是主动点开的，需再次点月台才收起（见 pill click 处理）
+  if (clickExpanded) return;
   clearTimeout(collapseTimer);
   collapseTimer = window.setTimeout(() => void setExpanded(false), 150);
 }

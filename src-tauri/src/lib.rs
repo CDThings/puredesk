@@ -233,7 +233,7 @@ pub fn run() {
                 logging::log_line(&format!("setup: deck sync failed (recoverable): {e}"));
             }
             logging::log_line("setup: deck ok");
-            // 月台行为开关按配置套用（点击穿透 / 截屏隐藏 / 多屏跟随），幂等
+            // 月台行为开关按配置套用（点击穿透 / 截屏隐藏 / 多屏跟随 / 边缘停靠），幂等
             deckwin::apply_behavior(&handle);
             // 月台的全屏避让线程：前台全屏应用盖住屏幕时让位隐藏，退出后自动恢复
             deckwin::spawn_avoider(handle.clone());

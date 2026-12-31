@@ -580,6 +580,21 @@ function renderSettings(): void {
       <label class="switch" title="开启后月台可见但点击事件直接穿过到下层窗口"><input type="checkbox" id="set-deck-passthrough" ${config.deck.passthrough ? "checked" : ""}><i></i><span>鼠标穿透</span></label>
       <label class="switch" title="月台不出现在系统截屏/录屏/远程桌面画面中（Win10 2004+）"><input type="checkbox" id="set-deck-capture-hidden" ${config.deck.captureHidden ? "checked" : ""}><i></i><span>截屏/录屏隐藏</span></label>
       <label class="switch" title="光标在另一屏停留 ~0.45s，月台自动平移过去"><input type="checkbox" id="set-deck-follow-display" ${config.deck.followDisplay ? "checked" : ""}><i></i><span>多屏跟随</span></label>
+      <label class="switch" title="悬停不自动展开月台，点击月台才展开面板（再次点击收起）"><input type="checkbox" id="set-deck-click-expand" ${config.deck.clickExpand ? "checked" : ""}><i></i><span>点击展开（悬停不展开）</span></label>
+    </div>
+    <div class="form-row">
+      <label>边缘停靠 <em>月台隐藏到该边缘只留一条残影，鼠标移到边缘自动滑出</em></label>
+      <select class="in" id="set-deck-edge-dock">
+        <option value="none" ${!config.deck.edgeDock ? "selected" : ""}>不停靠（默认顶部悬浮）</option>
+        <option value="left" ${config.deck.edgeDock === "left" ? "selected" : ""}>左缘</option>
+        <option value="right" ${config.deck.edgeDock === "right" ? "selected" : ""}>右缘</option>
+        <option value="top" ${config.deck.edgeDock === "top" ? "selected" : ""}>上缘</option>
+        <option value="bottom" ${config.deck.edgeDock === "bottom" ? "selected" : ""}>下缘</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>穿透透明度 <em id="set-deck-pt-opacity-val">${Math.round((config.deck.passthroughOpacity ?? 0.4) * 100)}%</em></label>
+      <input class="in range" type="range" id="set-deck-pt-opacity" min="0.1" max="1" step="0.05" value="${config.deck.passthroughOpacity ?? 0.4}" title="开启鼠标穿透时月台使用的透明度（默认 40%，幽灵浮层观感）">
     </div>
     <h2>盒子与分类 <em>扩展名=自动归类规则；留空的盒子=纯手动自由分组</em></h2>
     <div class="cat-head"><span>启用</span><span>色</span><span>名称</span><span>文件夹</span><span>扩展名</span><span></span></div>
@@ -603,15 +618,19 @@ function renderSettings(): void {
   const accent2 = page.querySelector<HTMLInputElement>("#set-deck-accent2")!;
   const opacity = page.querySelector<HTMLInputElement>("#set-deck-opacity")!;
   const opacityVal = page.querySelector("#set-deck-opacity-val")!;
+  const ptOpacity = page.querySelector<HTMLInputElement>("#set-deck-pt-opacity")!;
+  const ptOpacityVal = page.querySelector("#set-deck-pt-opacity-val")!;
   const previewRoot = document.getElementById("app")!; // 主面板与月台共用的变量作用域
   const applyDeckPreview = (): void => {
     previewRoot.style.setProperty("--moonaccent", accent.value);
     previewRoot.style.setProperty("--moonaccent2", accent2.value);
     previewRoot.style.setProperty("--deck-opacity", String(opacity.value));
     opacityVal.textContent = `${Math.round(Number(opacity.value) * 100)}%`;
+    ptOpacityVal.textContent = `${Math.round(Number(ptOpacity.value) * 100)}%`;
   };
   [accent, accent2].forEach((i) => i.addEventListener("input", applyDeckPreview));
   opacity.addEventListener("input", applyDeckPreview);
+  ptOpacity.addEventListener("input", applyDeckPreview);
   applyDeckPreview();
   page.querySelector("#btn-deck-pos-reset")!.addEventListener("click", () => {
     page.querySelector<HTMLInputElement>("#set-deck-x")!.value = "0";
@@ -650,6 +669,14 @@ async function saveSettings(): Promise<void> {
   const deckPassthrough = page.querySelector<HTMLInputElement>("#set-deck-passthrough")!.checked;
   const deckCaptureHidden = page.querySelector<HTMLInputElement>("#set-deck-capture-hidden")!.checked;
   const deckFollowDisplay = page.querySelector<HTMLInputElement>("#set-deck-follow-display")!.checked;
+  const deckClickExpand = page.querySelector<HTMLInputElement>("#set-deck-click-expand")!.checked;
+  const deckEdgeDock = (page.querySelector<HTMLSelectElement>("#set-deck-edge-dock")!.value || "none") as
+    | "none"
+    | "left"
+    | "right"
+    | "top"
+    | "bottom";
+  const deckPtOpacity = Number(page.querySelector<HTMLInputElement>("#set-deck-pt-opacity")!.value);
   cfg.deck = {
     ...cfg.deck,
     enabled: wantDeck,
@@ -661,6 +688,9 @@ async function saveSettings(): Promise<void> {
     passthrough: deckPassthrough,
     captureHidden: deckCaptureHidden,
     followDisplay: deckFollowDisplay,
+    clickExpand: deckClickExpand,
+    edgeDock: deckEdgeDock,
+    passthroughOpacity: deckPtOpacity,
   };
   const wantAutostart = page.querySelector<HTMLInputElement>("#set-autostart")!.checked;
   cfg.excludes = page
@@ -694,8 +724,17 @@ async function saveSettings(): Promise<void> {
     }
     // 月台外观落盘 + 已有窗口即时重定位（颜色/透明度的前端预览已由 input 事件完成，这里只提交后端持久化）
     await api.setDeckAppearance({ accent: deckAccent, accent2: deckAccent2, opacity: deckOpacity, x: deckX, y: deckY }).catch(() => {});
-    // 月台行为开关（吸纳岛仔 C/D）：穿透/截屏隐藏/多屏跟随，落盘 + 即时应用到已存在的月台窗口
-    await api.setDeckBehavior({ passthrough: deckPassthrough, captureHidden: deckCaptureHidden, followDisplay: deckFollowDisplay }).catch(() => {});
+    // 月台行为开关（吸纳岛仔 C/D）：穿透/截屏隐藏/多屏跟随/点击展开/边缘停靠/穿透透明度，落盘 + 即时应用
+    await api
+      .setDeckBehavior({
+        passthrough: deckPassthrough,
+        captureHidden: deckCaptureHidden,
+        followDisplay: deckFollowDisplay,
+        clickExpand: deckClickExpand,
+        edgeDock: deckEdgeDock,
+        passthroughOpacity: deckPtOpacity,
+      })
+      .catch(() => {});
     toast("设置已保存");
     await refresh();
   } catch (e) {

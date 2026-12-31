@@ -471,6 +471,9 @@ pub async fn save_config(app: AppHandle, config: Config) -> Result<(), String> {
     }
     crate::refresh_storage_visibility(&app);
     notify_changes(&app);
+    // 月台前端监听此事件刷新行为模式（点击展开 / 边缘停靠等），无需重启
+    use tauri::Emitter as _;
+    let _ = app.emit("config-changed", ());
     Ok(())
 }
 
@@ -531,11 +534,33 @@ pub async fn deck_expand(app: AppHandle, expanded: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn set_deck_behavior(
     app: AppHandle,
-    passthrough: bool,
-    capture_hidden: bool,
-    follow_display: bool,
+    passthrough: Option<bool>,
+    capture_hidden: Option<bool>,
+    follow_display: Option<bool>,
+    click_expand: Option<bool>,
+    edge_dock: Option<String>,
+    passthrough_opacity: Option<f64>,
 ) -> Result<(), String> {
-    crate::deckwin::set_behavior(&app, passthrough, capture_hidden, follow_display)
+    // edge_dock 以字符串传（none/left/right/top），避免枚举的 serde 反序列化边界
+    let dock = edge_dock
+        .as_deref()
+        .map(|s| match s.trim().to_ascii_lowercase().as_str() {
+            "left" => Some(crate::config::EdgeDock::Left),
+            "right" => Some(crate::config::EdgeDock::Right),
+            "top" => Some(crate::config::EdgeDock::Top),
+            "bottom" => Some(crate::config::EdgeDock::Bottom),
+            _ => Some(crate::config::EdgeDock::None),
+        })
+        .flatten();
+    crate::deckwin::set_behavior(
+        &app,
+        passthrough,
+        capture_hidden,
+        follow_display,
+        click_expand,
+        dock,
+        passthrough_opacity,
+    )
 }
 
 /// 显示/隐藏月台（设置页与托盘共用；持久化 enabled 并同步窗口）

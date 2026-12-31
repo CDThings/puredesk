@@ -30,6 +30,14 @@ PureDesk 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格�
 - **危险操作两阶段确认（吸纳岛仔）**：月台「还原」按钮与收纳架右键「删除（进回收站）」改为 3s 内二次点击才生效（变红脉冲提示「再点确认」），防误触不可撤销/进回收站操作
 - **拖入收纳去重反馈**：drop/organize toast 显示「已收纳 N 项 · 跳过 M」（`OrganizeReport.skipped` 透出）；右键「打开」失效路径提示「文件已移动或删除」（岛仔同款文案）
 - 新增单测：`organize_paths` 分类归位 + inbox 兜底 + 来源安全边界（收纳区外 / 桌面外的路径拒绝）；`DeckCfg` round-trip 覆盖新字段；`cursor_on_screen`（多屏光标归属判定，含负坐标/边界）与 `dwell_decision`（跟随停留阈值）纯函数
+- **月台第二轮交互增强（吸纳需求 #1/#2/#3）**：
+  - **点击展开模式**（`DeckCfg.clickExpand`）：开启后月台**悬停不自动展开**，点月台才展开面板、再点收起；设置页「月台行为」开关 + 月台面板底部「点击」快切按钮，`config-changed` 事件即时刷新生效（无需重启）
+  - **边缘停靠自动隐藏**（`DeckCfg.edgeDock`：none/left/right/top/bottom）：月台贴边只留 8px 残影，鼠标移到边缘热区（12px）滑出，离开 ~1.2s 滑回隐藏；`spawn_edge_dock` 线程 + `edge_dock_revealed`/`edge_dock_hidden`/`cursor_in_edge_zone` 纯函数单测；设置页「边缘停靠」下拉选择
+  - **穿透自动低透明度**（`DeckCfg.passthroughOpacity`，缺省 0.4）：开启鼠标穿透时月台自动降到「幽灵浮层」透明度（可单独调 0.1–1.0），关闭穿透时仍用常规透明度；前端按当前模式套用 `--deck-opacity`
+- **修复收纳架无图标（根因）**：图标提取 `GetDIBits` 前漏了 `SelectObject`（位图必须先选中到内存 DC 才能读像素），导致所有文件/应用图标提取失败、收纳架卡片全退化为扩展名文字徽章；新增 `test_icon_extraction_returns_png` 回归测试锁死
+
+### 计划（下一轮）
+- **MCP 能力分析**：评估 PureDesk 作为 MCP 服务端（把「扫描/整理/收纳/还原/月台控制」暴露为 MCP tools 供 Claude/Cursor 等调用）的可行性——现有 `tauri::command` 命令面与 MCP 工具集高度同构，缺的只是一层 stdio JSON-RPC 适配；结论与方案见本轮交付说明
 
 ### 修复
 - **应用「无响应 / 经常卡死」根因**：拖入文件时 OLE `Drop` 回调运行在**主线程**（Win32 消息泵线程），此前在回调里**同步**完成文件搬移（`move_into_box`，跨盘复制大目录可达分钟级）→ 主线程被堵死 → 系统判定「无响应」，任务栏的关闭/结束请求也进不来。现改为：回调只取文件列表（毫秒级），真正的搬移交到后台线程执行（`droptarget.rs`），UI 全程保持可响应。

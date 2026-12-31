@@ -122,10 +122,43 @@ pub struct DeckCfg {
     /// 多屏跟随：光标在另一屏停留 ~0.45s 时月台换屏（岛仔 dwell 跟随）；缺省关
     #[serde(default)]
     pub follow_display: bool,
+    /// 点击展开：悬停不自动展开，点击月台才展开面板（缺省关=悬停展开）
+    #[serde(default)]
+    pub click_expand: bool,
+    /// 边缘停靠：none=不停靠（现状），left/right/top=月台隐藏到该屏边缘，
+    /// 鼠标移到边缘时自动滑出；缺省 none
+    #[serde(default)]
+    pub edge_dock: EdgeDock,
+    /// 穿透开启时使用的更低透明度（缺省 0.4，让月台呈「幽灵浮层」观感）；
+    /// 穿透关闭时仍用 opacity 字段
+    #[serde(default = "deck_passthrough_opacity_default")]
+    pub passthrough_opacity: f64,
+}
+
+/// 月台边缘停靠边（序列化值：none/left/right/top）
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeDock {
+    None,
+    Left,
+    Right,
+    Top,
+    /// 底部：月台停靠在屏幕底边（任务栏上方），鼠标移到底边时滑出
+    Bottom,
+}
+
+impl Default for EdgeDock {
+    fn default() -> Self {
+        Self::None
+    }
 }
 
 fn deck_opacity_default() -> f64 {
     1.0
+}
+
+fn deck_passthrough_opacity_default() -> f64 {
+    0.4
 }
 
 impl Default for DeckCfg {
@@ -140,6 +173,9 @@ impl Default for DeckCfg {
             passthrough: false,
             capture_hidden: false,
             follow_display: false,
+            click_expand: false,
+            edge_dock: EdgeDock::None,
+            passthrough_opacity: 0.4,
         }
     }
 }

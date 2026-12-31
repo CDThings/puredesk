@@ -285,43 +285,73 @@ pub fn set_appearance(
 /// 翻转点击穿透（全局快捷键 Ctrl+Alt+P）：穿透开启后月台点不到，
 /// 必须靠快捷键切回；返回翻转后的 passthrough 值。
 pub fn toggle_passthrough(app: &AppHandle) -> Result<bool, String> {
-    let (cur, cap, follow) = app
+    let next = !app
         .try_state::<AppState>()
-        .map(|s| {
-            let c = s.config_read().deck.clone();
-            (c.passthrough, c.capture_hidden, c.follow_display)
-        })
-        .unwrap_or((false, false, false));
-    let next = !cur;
-    set_behavior(app, next, cap, follow).map(|()| next)
+        .map(|s| s.config_read().deck.passthrough)
+        .unwrap_or(false);
+    // 直接写落盘（绕过 set_behavior 的全量字段更新，避免覆盖其他开关）
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut cfgw = state.config_write();
+        cfgw.deck.passthrough = next;
+        drop(cfgw);
+        if let Err(e) = state.persist_config() {
+            return Err(e);
+        }
+    }
+    apply_behavior(app);
+    crate::logging::log_line(&format!("deck passthrough toggled -> {next}"));
+    Ok(next)
 }
 
-/// 月台行为开关（吸纳岛仔 C/D 交互层）：持久化 + 即时应用到已存在的月台窗口。
-/// - `passthrough`：点击穿透（WS_EX_TRANSPARENT|WS_EX_LAYERED，鼠标事件穿过窗口）
-/// - `capture_hidden`：截屏/录屏隐藏（SetWindowDisplayAffinity）
-/// - `follow_display`：多屏跟随（启动/停止 dwell 线程）
-/// 启动时由 setup 调用 `apply_behavior`（无落盘、幂等）；设置页保存走本函数。
+/// 月台行为开关：持久化 + 即时应用。参数 None = 保持当前值不改动，
+/// 部分更新场景（如只改穿透）传其余为 None 即可，避免覆盖其他开关。
 pub fn set_behavior(
     app: &AppHandle,
-    passthrough: bool,
-    capture_hidden: bool,
-    follow_display: bool,
+    passthrough: Option<bool>,
+    capture_hidden: Option<bool>,
+    follow_display: Option<bool>,
+    click_expand: Option<bool>,
+    edge_dock: Option<crate::config::EdgeDock>,
+    passthrough_opacity: Option<f64>,
 ) -> Result<(), String> {
     {
         let Some(state) = app.try_state::<AppState>() else {
             return Ok(());
         };
         let mut cfgw = state.config_write();
-        cfgw.deck.passthrough = passthrough;
-        cfgw.deck.capture_hidden = capture_hidden;
-        cfgw.deck.follow_display = follow_display;
+        if let Some(v) = passthrough {
+            cfgw.deck.passthrough = v;
+        }
+        if let Some(v) = capture_hidden {
+            cfgw.deck.capture_hidden = v;
+        }
+        if let Some(v) = follow_display {
+            cfgw.deck.follow_display = v;
+        }
+        if let Some(v) = click_expand {
+            cfgw.deck.click_expand = v;
+        }
+        if let Some(v) = edge_dock {
+            cfgw.deck.edge_dock = v;
+        }
+        if let Some(v) = passthrough_opacity {
+            cfgw.deck.passthrough_opacity = v.clamp(0.1, 1.0);
+        }
         drop(cfgw);
         state.persist_config()?;
     }
-    // 按新配置即时应用（apply_behavior 会读刚落盘的配置并起跟随线程）
+    // 按新配置即时应用（apply_behavior 会读刚落盘的配置并起跟随/边缘线程）
     apply_behavior(app);
+    // 月台前端监听此事件刷新行为模式（点击展开/边缘停靠/穿透透明度），无需重启
+    use tauri::Emitter as _;
+    let _ = app.emit("config-changed", ());
+    let cfg = app
+        .try_state::<AppState>()
+        .map(|s| s.config_read().deck.clone())
+        .unwrap_or_default();
     crate::logging::log_line(&format!(
-        "deck behavior: passthrough={passthrough} capture_hidden={capture_hidden} follow_display={follow_display}"
+        "deck behavior: passthrough={} capture_hidden={} follow_display={} click_expand={} edge_dock={:?}",
+        cfg.passthrough, cfg.capture_hidden, cfg.follow_display, cfg.click_expand, cfg.edge_dock
     ));
     Ok(())
 }
@@ -334,9 +364,12 @@ pub fn apply_behavior(app: &AppHandle) {
     let cfg = state.config_read().deck.clone();
     drop(state);
     apply_behavior_to(app, &cfg);
-    // 跟随开关不在这里无条件起线程：仅当配置为开时补起（线程内部已做幂等）
+    // 跟随 / 边缘线程不在这里无条件起：仅当配置为开时补起（线程内部已做幂等）
     if cfg.follow_display {
         spawn_follow_display(app.clone());
+    }
+    if !matches!(cfg.edge_dock, crate::config::EdgeDock::None) {
+        spawn_edge_dock(app.clone());
     }
 }
 
@@ -378,6 +411,169 @@ fn apply_behavior_to(app: &AppHandle, cfg: &crate::config::DeckCfg) {
 pub fn cursor_on_screen(cx: i32, cy: i32, mon: (i32, i32, i32, i32)) -> bool {
     let (l, t, w, h) = mon;
     cx >= l && cx < l + w && cy >= t && cy < t + h
+}
+
+/// 边缘停靠的隐藏/展开位置（纯函数，便于单测；全部逻辑像素）。
+/// 月台停靠屏幕左/右/上边缘：隐藏时贴边只露出 8px「残影」，
+/// 鼠标移到该边缘触发区后滑出到完整可见位置（展开 y = 顶部偏移）。
+pub const EDGE_SLIVER: f64 = 8.0; // 隐藏时留在屏内的可见条宽（逻辑像素）
+pub const EDGE_ZONE: f64 = 12.0; // 触发滑出的边缘热区深度（逻辑像素）
+
+/// 目标屏内「展开位」：顶部居中（与 sync 首次定位同规则）
+pub fn edge_dock_revealed(edge: &crate::config::EdgeDock, sl: f64, st: f64, sw: f64, sh: f64) -> (f64, f64) {
+    let top_y = st + TOP_OFFSET;
+    match edge {
+        crate::config::EdgeDock::Left => (sl + EDGE_ZONE, top_y),
+        crate::config::EdgeDock::Right => (sl + sw - DECK_W - EDGE_ZONE, top_y),
+        crate::config::EdgeDock::Top => (sl + (sw - DECK_W) / 2.0, top_y),
+        // 底部停靠：展开时落在底边（任务栏上方留 8px 余量），水平居中
+        crate::config::EdgeDock::Bottom => (sl + (sw - DECK_W) / 2.0, st + sh - DECK_H - EDGE_ZONE),
+        crate::config::EdgeDock::None => (sl, top_y),
+    }
+}
+
+/// 目标屏内「隐藏位」：贴边只留 8px 残影
+pub fn edge_dock_hidden(edge: &crate::config::EdgeDock, sl: f64, st: f64, sw: f64, sh: f64) -> (f64, f64) {
+    match edge {
+        crate::config::EdgeDock::Left => (sl + DECK_W - EDGE_SLIVER, st + TOP_OFFSET),
+        crate::config::EdgeDock::Right => (sl + sw - EDGE_SLIVER, st + TOP_OFFSET),
+        crate::config::EdgeDock::Top => (sl + (sw - DECK_W) / 2.0, st - DECK_H + EDGE_SLIVER),
+        // 底部隐藏：贴底边只留 8px 残影（任务栏会覆盖其下方，月台残影仍可见）
+        crate::config::EdgeDock::Bottom => (sl + (sw - DECK_W) / 2.0, st + sh - EDGE_SLIVER),
+        crate::config::EdgeDock::None => (sl, st),
+    }
+}
+
+/// 光标是否进入停靠边缘的触发热区（纯函数）：
+/// 左/右缘取「最靠近该边的一列 + 整条边高」，上缘取「顶部一行 + 整行宽」。
+pub fn cursor_in_edge_zone(
+    edge: &crate::config::EdgeDock,
+    cx: f64,
+    cy: f64,
+    sl: f64,
+    st: f64,
+    sw: f64,
+    sh: f64,
+) -> bool {
+    match edge {
+        crate::config::EdgeDock::Left => cx <= sl + EDGE_ZONE && cy >= st && cy <= st + sh,
+        crate::config::EdgeDock::Right => cx >= sl + sw - EDGE_ZONE && cy >= st && cy <= st + sh,
+        crate::config::EdgeDock::Top => cy <= st + EDGE_ZONE && cx >= sl && cx <= sl + sw,
+        // 底部热区：贴底边的一行
+        crate::config::EdgeDock::Bottom => cy >= st + sh - EDGE_ZONE && cx >= sl && cx <= sl + sw,
+        crate::config::EdgeDock::None => false,
+    }
+}
+
+static EDGE_DOCK_THREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 边缘自动隐藏线程（opt-in：仅当 config.deck.edge_dock != None 时工作）：
+/// 月台平时停靠在屏幕边缘（只露 8px 残影），鼠标移到边缘热区后滑出，
+/// 离开热区 ~1.2s 后滑回隐藏。线程幂等（FOLLOW 同款单次 spawn，
+/// 配置变化时线程内按当前 edge_dock 动态启停）。
+pub fn spawn_edge_dock(app: AppHandle) {
+    use std::sync::atomic::Ordering;
+    if EDGE_DOCK_THREAD.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let mut revealed = false;
+        let mut initial = true; // 首轮强制落位到隐藏位（月台创建后在顶部居中，需先贴边）
+        let mut leave_at: Option<std::time::Instant> = None;
+        let mut last_dock = crate::config::EdgeDock::None; // 停靠边变化时重新落位
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            let Some(state) = app.try_state::<AppState>() else {
+                return;
+            };
+            let (dock, enabled) = {
+                let c = state.config_read().deck.clone();
+                (c.edge_dock, c.enabled)
+            };
+            drop(state);
+            // 停靠边刚被启用/切换：强制重新落位（旧位置可能在屏幕中央，不贴边）
+            if dock != last_dock {
+                last_dock = dock;
+                initial = true;
+                leave_at = None;
+            }
+            match dock {
+                crate::config::EdgeDock::None => {
+                    revealed = false;
+                    leave_at = None;
+                    continue;
+                }
+                _ => {}
+            }
+            if !enabled {
+                continue;
+            }
+            let Ok(cursor) = app.cursor_position() else {
+                continue;
+            };
+            let cx = cursor.x; // 物理像素
+            let cy = cursor.y;
+            // 月台所在屏：按当前窗口位置找显示器
+            let Ok(mons) = app.available_monitors() else {
+                continue;
+            };
+            let Some(win) = app.get_webview_window(LABEL) else {
+                continue;
+            };
+            let Ok(pos) = win.outer_position() else {
+                continue;
+            };
+            let Some(m) = mons.iter().find(|m| {
+                let mp = m.position();
+                cursor_on_screen(
+                    pos.x,
+                    pos.y,
+                    (mp.x, mp.y, m.size().width as i32, m.size().height as i32),
+                )
+            }) else {
+                continue;
+            };
+            let ms = m.scale_factor();
+            let sl = m.position().x as f64 / ms;
+            let st = m.position().y as f64 / ms;
+            let sw = m.size().width as f64 / ms;
+            let sh = m.size().height as f64 / ms;
+            let in_zone = cursor_in_edge_zone(&dock, cx / ms, cy / ms, sl, st, sw, sh);
+            let target = if in_zone {
+                leave_at = None;
+                true
+            } else {
+                match leave_at {
+                    None => {
+                        leave_at = Some(std::time::Instant::now());
+                        false // 离开热区后的 1.2s 宽限期内保持展开
+                    }
+                    Some(t) if t.elapsed().as_secs_f64() < 1.2 => false,
+                    _ => {
+                        leave_at = None;
+                        false
+                    }
+                }
+            };
+            // 全屏避让让位时不干预（avoider 线程独立控制显隐）
+            // 首轮强制落位到隐藏位（月台刚创建在顶部居中，需先贴边）
+            if !initial && revealed == target {
+                continue;
+            }
+            initial = false;
+            revealed = target;
+            let (x, y) = if target {
+                edge_dock_revealed(&dock, sl, st, sw, sh)
+            } else {
+                edge_dock_hidden(&dock, sl, st, sw, sh)
+            };
+            let _ = win.set_position(LogicalPosition::new(x, y));
+            crate::logging::log_line(&format!(
+                "deck edge-dock: {} -> ({x},{y})",
+                if target { "revealed" } else { "hidden" }
+            ));
+        }
+    });
 }
 
 /// dwell 决策（纯函数）：屏是否已变化、且自变化以来的停留是否满阈值。
@@ -615,5 +811,60 @@ mod tests {
         assert!(dwell_decision(1000, 450));
         // 0ms
         assert!(!dwell_decision(0, 450));
+    }
+
+    use crate::config::EdgeDock;
+
+    #[test]
+    fn test_edge_dock_positions() {
+        // 屏 = 左边界 0, 上 0, 宽 1920, 高 1080
+        let (sl, st, sw, sh) = (0.0, 0.0, 1920.0, 1080.0);
+        // 左缘：隐藏时贴左只留 8px 残影（x = 190-8=182），展开时完整 190 宽在左热区内
+        let (hx, hy) = edge_dock_hidden(&EdgeDock::Left, sl, st, sw, sh);
+        assert!((hx - (DECK_W - EDGE_SLIVER)).abs() < 1e-9);
+        assert!((hy - (st + TOP_OFFSET)).abs() < 1e-9);
+        let (rx, ry) = edge_dock_revealed(&EdgeDock::Left, sl, st, sw, sh);
+        assert!((rx - (sl + EDGE_ZONE)).abs() < 1e-9);
+        assert!((ry - (st + TOP_OFFSET)).abs() < 1e-9);
+        // 右缘：隐藏时 x = 1920-8=1912
+        let (hx, _) = edge_dock_hidden(&EdgeDock::Right, sl, st, sw, sh);
+        assert!((hx - (sw - EDGE_SLIVER)).abs() < 1e-9);
+        // 上缘：隐藏时上移出屏（y = -40+8=-32，只露 8px）
+        let (_, hy) = edge_dock_hidden(&EdgeDock::Top, sl, st, sw, sh);
+        assert!((hy - (st - DECK_H + EDGE_SLIVER)).abs() < 1e-9);
+        // 底缘：展开时落在屏内底部（y = 1080-40-12），隐藏时贴底留 8px
+        let (_, ryb) = edge_dock_revealed(&EdgeDock::Bottom, sl, st, sw, sh);
+        assert!((ryb - (sh - DECK_H - EDGE_ZONE)).abs() < 1e-9);
+        let (hxb, hyb) = edge_dock_hidden(&EdgeDock::Bottom, sl, st, sw, sh);
+        assert!((hyb - (sh - EDGE_SLIVER)).abs() < 1e-9);
+        assert!((hxb - (sl + (sw - DECK_W) / 2.0)).abs() < 1e-9);
+        // 未停靠（None）：隐藏位=原位置（不位移）
+        let (nx, ny) = edge_dock_hidden(&EdgeDock::None, sl, st, sw, sh);
+        assert_eq!((nx, ny), (sl, st));
+    }
+
+    #[test]
+    fn test_cursor_in_edge_zone_rules() {
+        let (sl, st, sw, sh) = (0.0, 0.0, 1920.0, 1080.0);
+        // 左缘热区：x<=12 且全高
+        assert!(cursor_in_edge_zone(&EdgeDock::Left, 2.0, 540.0, sl, st, sw, sh));
+        assert!(cursor_in_edge_zone(&EdgeDock::Left, 12.0, 1079.0, sl, st, sw, sh));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Left, 13.0, 540.0, sl, st, sw, sh));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Left, 2.0, 1081.0, sl, st, sw, sh)); // 出屏
+        // 右缘热区：x>=1908
+        assert!(cursor_in_edge_zone(&EdgeDock::Right, 1915.0, 540.0, sl, st, sw, sh));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Right, 1907.0, 540.0, sl, st, sw, sh));
+        // 上缘热区：y<=12
+        assert!(cursor_in_edge_zone(&EdgeDock::Top, 960.0, 5.0, sl, st, sw, sh));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Top, 960.0, 13.0, sl, st, sw, sh));
+        // 底缘热区：y>=1068
+        assert!(cursor_in_edge_zone(&EdgeDock::Bottom, 960.0, 1075.0, sl, st, sw, sh));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Bottom, 960.0, 1067.0, sl, st, sw, sh));
+        // 副屏偏移：热区跟随屏几何（sl=1920）
+        let (sl2, st2, sw2, sh2) = (1920.0, 0.0, 1920.0, 1080.0);
+        assert!(cursor_in_edge_zone(&EdgeDock::Left, 1925.0, 540.0, sl2, st2, sw2, sh2));
+        assert!(!cursor_in_edge_zone(&EdgeDock::Left, 1935.0, 540.0, sl2, st2, sw2, sh2));
+        // 未停靠永不触发
+        assert!(!cursor_in_edge_zone(&EdgeDock::None, 0.0, 0.0, sl, st, sw, sh));
     }
 }
