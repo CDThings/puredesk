@@ -173,13 +173,54 @@ pub fn run() {
     }
             logging::log_line("setup: begin");
             // 僵尸 WebView2 清理：上一次被强杀/崩溃的实例可能留下 msedgewebview2
-            // 孤儿进程锁住 EBWebView 数据目录（HRESULT 0x800700AA「资源在使用中」，
-            // 主面板 12 次重试全败的根因）。必须在新建任何窗口之前清掉它们。
+            // 孤儿进程锁住 EBWebView 数据目录（HRESULT 0x800700AA「资源在使用中」）。
+            // 必须在新建任何窗口之前清掉它们。
             #[cfg(windows)]
             {
                 if let Some(n) = winutil::kill_stale_webview2() {
                     logging::log_line(&format!("killed {n} stale webview2 process(es) before startup"));
                 }
+            }
+            // 低完整性快速失败（经典故障 0x800700AA 的另一类根因）：
+            // 源码树/所在盘被打 Low Mandatory Label 时，dev exe 原地运行即 Low IL
+            // 进程，WebView2 拒绝初始化任何用户数据目录（主/temp/自定义路径全部
+            // 「资源在使用中」，且系统里没有僵尸 msedgewebview2——kill_stale 恒为 0，
+            // 12×600ms 盲重试全败后 panic）。秒级诊断 + 弹窗指引替代盲重试。
+            // 仅 Windows 有完整性级别概念；macOS WKWebView 无此限制，块整体不编译。
+            #[cfg(windows)]
+            {
+                let il = winutil::current_integrity_level();
+                // 无条件记录完整性级别（含 Medium/High/unknown=0），
+                // 让日志可区分「检测失败(0)」与「真 Low」——两者处置不同
+                logging::log_line(&format!(
+                    "integrity level 0x{il:X} ({})",
+                    winutil::il_category(il)
+                ));
+                if winutil::is_low_integrity(il) {
+                    logging::log_line("fast-fail: WebView2 cannot initialize below Medium integrity; skip blind retry");
+                    winutil::show_fatal(
+                        "PureDesk 无法在此完整性级别下启动",
+                        &format!(
+                            "当前进程以低完整性（Low Integrity，0x{il:X}）运行——\
+                             通常因源码树/所在磁盘目录被打上了 Low 完整性标签。\n\
+                             WebView2 拒绝在低完整性下初始化数据目录，报「资源在使用中」。\n\n\
+                             处置：\
+                             \n· 开发运行：把编译出的 exe 复制到未打标签的目录（如 E:\\PureDesk-Test\\）再启动（scripts\\dev.bat 自动完成），日志将出现在该目录\n\
+                             \n· 日常使用：用安装包安装后从开始菜单/桌面快捷方式正常启动即可\n\
+                             \n· 或管理员终端执行 icacls <源码目录> /setintegritylevel Medium 去掉 Low 标签\n\n\
+                             日志位置：{}",
+                            logging::log_file().display()
+                        ),
+                    );
+                    std::process::exit(1);
+                }
+            }
+            // 锁释放等待：刚杀僵尸/刚崩溃退出时，WebView2 的用户数据目录句柄
+            // 有短暂释放延迟，立即建窗会撞 0x800700AA。仅 Windows 需要。
+            #[cfg(windows)]
+            {
+                std::thread::sleep(Duration::from_millis(1500));
+                logging::log_line("waited 1.5s for webview2 lock release");
             }
             create_main_window(&handle)?;
             logging::log_line("setup: main window ok");

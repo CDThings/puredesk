@@ -6,6 +6,7 @@
   "description": "PureDesk · 轻量级 Windows 桌面整理收纳工具（Tauri 2 + TypeScript）",
   "scripts": {
     "dev": "vite",
+    "dev:copy": "cmd /c scripts\\dev.bat",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

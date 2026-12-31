@@ -35,6 +35,11 @@ PureDesk 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格�
   - **边缘停靠自动隐藏**（`DeckCfg.edgeDock`：none/left/right/top/bottom）：月台贴边只留 8px 残影，鼠标移到边缘热区（12px）滑出，离开 ~1.2s 滑回隐藏；`spawn_edge_dock` 线程 + `edge_dock_revealed`/`edge_dock_hidden`/`cursor_in_edge_zone` 纯函数单测；设置页「边缘停靠」下拉选择
   - **穿透自动低透明度**（`DeckCfg.passthroughOpacity`，缺省 0.4）：开启鼠标穿透时月台自动降到「幽灵浮层」透明度（可单独调 0.1–1.0），关闭穿透时仍用常规透明度；前端按当前模式套用 `--deck-opacity`
 - **修复收纳架无图标（根因）**：图标提取 `GetDIBits` 前漏了 `SelectObject`（位图必须先选中到内存 DC 才能读像素），导致所有文件/应用图标提取失败、收纳架卡片全退化为扩展名文字徽章；新增 `test_icon_extraction_returns_png` 回归测试锁死
+- **启动「经典故障」0x800700AA 双根因加固（本次定位）**：
+  - **低完整性快速失败诊断**：`E:\codespace` 等源码树被打 **Low Mandatory Label** 时，dev exe 原地运行即低完整性进程，WebView2 拒绝初始化**任何**用户数据目录（主目录/temp 降级/自定义路径全报「资源在使用中」，且系统里**没有**僵尸 `msedgewebview2` 进程——`kill_stale_webview2` 恒报 killed 0，12×600ms 盲重试全败后 panic）。现启动时 `current_integrity_level()` 检测令牌 IL（复用 `Win32_Security` 既有依赖、非 Windows 存根 0），**低完整性秒级 `show_fatal` 弹窗指引**（复制到 Medium-IL 位置运行 / icacls 去标签 / 正常安装运行）而非盲重试；macOS 无此概念，块整体 `#[cfg(windows)]` 不编译
+  - **僵尸清理后 1.5s 锁释放等待**：刚杀僵尸/刚崩溃退出时 WebView2 句柄释放有延迟，立即建窗仍可能撞 0x800700AA，补一行等待日志（仅 Windows）
+  - **dev 热启动副本工作流**：新增 `scripts/dev.bat`（`npm run dev:copy`）——编译 debug + 复制到 `E:\PureDesk-Test`（Medium 完整性）启动，vite 前端热重载不变；普通 Windows 环境与 macOS 仍直接 `npm run tauri dev`
+- 新增单测：`test_il_category` 完整性级别阈值分类（Low=0x1000 / Medium=0x2000 / High=0x3000 / System=0x4000）与「非 0 且 < 0x2000」判定式
 
 ### 计划（下一轮）
 - **MCP 能力分析**：评估 PureDesk 作为 MCP 服务端（把「扫描/整理/收纳/还原/月台控制」暴露为 MCP tools 供 Claude/Cursor 等调用）的可行性——现有 `tauri::command` 命令面与 MCP 工具集高度同构，缺的只是一层 stdio JSON-RPC 适配；结论与方案见本轮交付说明

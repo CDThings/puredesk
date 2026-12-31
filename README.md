@@ -277,6 +277,12 @@ npm install
 
 # 2) 开发模式（vite dev server + 热重载；改前端秒级生效，改 Rust 重新编译）
 npm run tauri dev
+#    · macOS / 普通 Windows：直接上条命令即可（原地运行）
+#    · 源码树所在磁盘被打 Low 完整性标签（Windows 特殊环境，如带
+#      Mandatory Label\Low 的代码目录）时，原地运行会让 WebView2 报
+#      「资源在使用中」；改用热启动副本工作流：
+npm run dev:copy   # 编译 + 复制到 E:\PureDesk-Test（Medium 完整性）再启动，前端仍热重载
+
 
 # 3) 发布构建（先 tsc+vite 打包前端，再 cargo release；产物在 src-tauri/target/release/）
 npm run tauri build
@@ -315,6 +321,7 @@ npm run build
 | `scripts/fix-smartscreen.ps1` | 自动定位本机 exe：清网络标记、修 Low 标签、打印各候选位置的日志；`-QuietAllSmartScreen` 才改全局 SmartScreen（需管理员，默认不执行） | 普通用户 / 可选管理员 |
 | `scripts/gen-icon.mjs` | 重新生成 `assets/icon.png`（零依赖手写 PNG 编码） | 无 |
 | `scripts/drag-experiment.ps1` | 开发者调试用：模拟鼠标把桌面图标拖进盒子，验证 OLE 拖放链路 | 开发 |
+| `scripts/dev.bat` | Windows 开发热启动副本工作流（`npm run dev:copy`）：编译 + 复制到 `E:\PureDesk-Test`（Medium 完整性）启动；源码树带 Low 完整性标签时专用 | 开发 |
 
 ## 📌 更新记录
 

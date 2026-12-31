@@ -46,49 +46,10 @@ pub async fn get_runtime_info(app: AppHandle) -> Result<serde_json::Value, Strin
                 webview_dir.display()
             ));
         }
-        use windows_sys::Win32::{
-            Foundation::{CloseHandle, HANDLE},
-            Security::{
-                GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
-                TokenIntegrityLevel, TOKEN_QUERY,
-            },
-            System::Threading::{GetCurrentProcess, OpenProcessToken},
-        };
-        let integrity = unsafe {
-            let mut tok: HANDLE = std::ptr::null_mut();
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
-                0
-            } else {
-                let mut ret: u32 = 0;
-                GetTokenInformation(
-                    tok,
-                    TokenIntegrityLevel,
-                    std::ptr::null_mut(),
-                    0,
-                    &mut ret,
-                );
-                let buf = vec![0u8; ret as usize];
-                let ok = GetTokenInformation(
-                    tok,
-                    TokenIntegrityLevel,
-                    buf.as_ptr() as *mut _,
-                    ret,
-                    &mut ret,
-                );
-                CloseHandle(tok);
-                if ok == 0 {
-                    0
-                } else {
-                    let sid: *mut core::ffi::c_void = *(buf.as_ptr() as *const *mut _);
-                    if sid.is_null() {
-                        0
-                    } else {
-                        let count = *GetSidSubAuthorityCount(sid) as usize;
-                        *GetSidSubAuthority(sid, (count - 1) as u32)
-                    }
-                }
-            }
-        };
+            // 完整性级别统一走 winutil（快速失败检查与此处共用同一阈值 0x2000）；
+            // 检测失败返回 0 = 未知，不得误报为低完整性
+            let integrity = crate::winutil::current_integrity_level();
+            let low = crate::winutil::is_low_integrity(integrity);
         // 桌面重定向检测（OneDrive KFM 等网盘接管桌面是整理类软件的最大翻车源）
         let ddir = crate::scan::desktop_dir();
         let redirected = {
@@ -106,11 +67,11 @@ pub async fn get_runtime_info(app: AppHandle) -> Result<serde_json::Value, Strin
         }
         crate::logging::log_line(&format!(
             "runtime self-check: IL=0x{integrity:X} low={} redirected={redirected}",
-            integrity < 0x2000
+            low
         ));
         Ok(serde_json::json!({
             "integrity": format!("0x{integrity:X}"),
-            "lowIntegrity": integrity < 0x2000,
+            "lowIntegrity": low,
             "desktopDir": ddir.to_string_lossy(),
             "desktopRedirected": redirected,
             "webviewDirPrimary": dir_primary,
