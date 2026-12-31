@@ -8,7 +8,6 @@
 
 mod commands;
 mod config;
-#[cfg(windows)]
 mod icons;
 mod deckwin;
 #[cfg(windows)]
