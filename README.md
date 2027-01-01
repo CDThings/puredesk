@@ -266,7 +266,6 @@ npm run build               # 前端类型检查 + 产物构建
 | `scripts/fix-smartscreen.ps1` | 定位本机 exe：清网络标记、修 Low 标签、打印各候选位置日志；`-QuietAllSmartScreen` 才动全局 SmartScreen（默认不动） | 普通用户 / 可选管理员 |
 | `scripts/gen-icon.mjs` | `npm run icon` 的图标生成器：1024 主图 → 全平台尺寸（iOS 按文件名 `@scalex` 还原像素） | 无 |
 | `scripts/dev.bat` | `npm run dev:copy` 的热启动副本工作流（Low-IL 源码树专用） | 开发 |
-| `scripts/drag-experiment.ps1` | 模拟鼠标拖桌面图标进月台，验证 OLE 拖放链路（调试用） | 开发 |
 
 ## 📌 更新记录
 
